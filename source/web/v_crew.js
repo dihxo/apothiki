@@ -95,6 +95,7 @@ function drawCrewModal(){
     <div class="f2"><label class="f">Ονοματεπώνυμο *<input type="text" data-cw="name" value="${esc(c.name)}" autofocus ${ro?'disabled':''}></label>
       <label class="f">Ειδικότητα<input type="text" data-cw="role" value="${esc(c.role)}" list="crewRoles" placeholder="π.χ. Ηχολήπτης" ${ro?'disabled':''}></label></div>
     <datalist id="crewRoles">${CREW_ROLES.map(r=>`<option value="${esc(r)}">`).join('')}</datalist>
+    <label class="f">Θέση στο πρόγραμμα<select data-cw="post" ${ro?'disabled':''}><option value="" ${!c.post?'selected':''}>Συνεργείο (δουλειές / αποθήκη / ρεπό)</option><option value="office" ${c.post==='office'?'selected':''}>🏢 Μόνιμα στο γραφείο</option><option value="wh" ${c.post==='wh'?'selected':''}>🏭 Μόνιμα στην αποθήκη</option></select></label>
     <div class="f2 pr"><label class="f">Αριθμός ταυτότητας<input type="text" data-cw="idNumber" value="${esc(c.idNumber||'')}" placeholder="π.χ. ΑΒ 123456" autocomplete="off" ${ro?'disabled':''}></label>
       <label class="f">Ημερομηνία γέννησης${c.birthDate?` <span class="faint">(${crewAge(c.birthDate)} ετών)</span>`:''}<input type="date" data-cw="birthDate" value="${esc(c.birthDate||'')}" max="${today()}" ${ro?'disabled':''}></label></div>
     <div class="f2"><label class="f">Τηλέφωνο<input type="tel" data-cw="phone" value="${esc(c.phone)}" ${ro?'disabled':''}></label><label class="f">Email<input type="email" data-cw="email" value="${esc(c.email)}" ${ro?'disabled':''}></label></div>
@@ -119,7 +120,7 @@ ACT['cw-set']=el=>{ M.c[el.dataset.k]=el.dataset.v; drawCrewModal(); };
 ACT['cw-off-add']=()=>{ const s=$('#offS').value, e=$('#offE').value||s; if(!s) return toast('Διάλεξε ημερομηνία.', true); M.c.off.push({start:s<e?s:e, end:s<e?e:s, note:$('#offN').value.trim()}); M.c.off=sortBy(M.c.off,x=>x.start); drawCrewModal(); };
 ACT['cw-off-del']=el=>{ M.c.off.splice(+el.dataset.i,1); drawCrewModal(); };
 ACT['cw-save']=async()=>{ const c=M.c; c.name=(c.name||'').trim(); if(!c.name) return toast('Συμπλήρωσε όνομα.', true);
-  const doc={name:c.name, type:c.type||'staff', role:(c.role||'').trim(), phone:(c.phone||'').trim(), email:(c.email||'').trim(), idNumber:(c.idNumber||'').trim().toUpperCase(), birthDate:c.birthDate||'', payType:c.payType||'day', cost:c.cost===''?'':num(c.cost), rate:c.rate===''?'':num(c.rate), notes:c.notes||'', off:c.off||[], inactive:!!c.inactive, color:c.color||''};
+  const doc={name:c.name, type:c.type||'staff', role:(c.role||'').trim(), phone:(c.phone||'').trim(), email:(c.email||'').trim(), idNumber:(c.idNumber||'').trim().toUpperCase(), birthDate:c.birthDate||'', payType:c.payType||'day', cost:c.cost===''?'':num(c.cost), rate:c.rate===''?'':num(c.rate), notes:c.notes||'', off:c.off||[], inactive:!!c.inactive, color:c.color||'', post:c.post||''};
   if(await put('crew', c.id||uid('cr'), doc, 'Αποθηκεύτηκε: '+c.name)) closeModal(); };
 ACT['cw-del']=()=>{ const c=M.c; const used=Object.values(D.orders).some(o=>(o.crew||[]).some(a=>a.cid===c.id));
   confirmBox(`Διαγραφή «${c.name}»;`, used?'Υπάρχει σε παραγγελίες — καλύτερα σήμανέ τον «Ανενεργό» για να μείνει το ιστορικό.':'Θα διαγραφεί οριστικά.', 'Διαγραφή', async()=>{ await del('crew', c.id, 'Διαγράφηκε: '+c.name); }); };

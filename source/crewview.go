@@ -88,6 +88,46 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 		e     ent
 	}
 	var items []item
+	postTitle := map[string]string{"wh": "🏭 Αποθήκη", "office": "🏢 Γραφείο"}
+	addPost := func(t string, e ent) {
+		k := t + "_" + e.d
+		byKey[k] = append(byKey[k], e)
+		items = append(items, item{k, map[string]any{"key": k, "number": "", "title": postTitle[t], "status": t, "start": e.d, "end": e.d}, e})
+	}
+	// μόνιμη θέση (Γραφείο / Αποθήκη) Δευτ–Παρ όταν δεν έχει δοθεί πρόγραμμα ούτε άδεια
+	for cid, c := range db.Colls["crew"] {
+		post := sv(c, "post")
+		if c["inactive"] == true || postTitle[post] == "" {
+			continue
+		}
+		leaves, _ := c["off"].([]any)
+		for t := now.AddDate(0, 0, -10); t.Format("2006-01-02") <= to; t = t.AddDate(0, 0, 1) {
+			d := t.Format("2006-01-02")
+			if wd := t.Weekday(); wd == time.Saturday || wd == time.Sunday {
+				continue
+			}
+			if s := db.Colls["sched"][cid+"_"+d]; s != nil {
+				if l, _ := s["items"].([]any); len(l) > 0 {
+					continue
+				}
+			}
+			onLeave := false
+			for _, x := range leaves {
+				m, _ := x.(map[string]any)
+				st, en := sv(m, "start"), sv(m, "end")
+				if en == "" {
+					en = st
+				}
+				if st <= d && en >= d {
+					onLeave = true
+					break
+				}
+			}
+			if !onLeave {
+				addPost(post, ent{cid, d, "", "", ""})
+			}
+		}
+	}
 	for _, s := range db.Colls["sched"] {
 		d, cid := sv(s, "date"), sv(s, "cid")
 		if d < from || d > to || db.Colls["crew"][cid] == nil {
@@ -101,10 +141,8 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 			case "off":
 				l, _ := off[cid].([]any)
 				off[cid] = append(l, map[string]any{"start": d, "end": d, "note": "Ρεπό"})
-			case "wh":
-				k := "wh_" + d
-				byKey[k] = append(byKey[k], e)
-				items = append(items, item{k, map[string]any{"key": k, "number": "", "title": "🏭 Αποθήκη", "status": "wh", "start": d, "end": d}, e})
+			case "wh", "office":
+				addPost(sv(it, "t"), e)
 			case "job":
 				id := sv(it, "ev")
 				o := map[string]any{"key": id, "number": "", "title": sv(it, "title"), "venue": sv(it, "loc"), "status": "reserved", "start": d, "end": d}

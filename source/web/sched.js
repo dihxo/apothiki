@@ -12,19 +12,26 @@ function calOn(d){ return sortBy(CAL.events.filter(e=>e.start<=d&&e.end>=d), e=>
 function calById(id){ return CAL.events.find(e=>e.id===id); }
 function schedId(cid,d){ return cid+'_'+d; }
 function schedOf(cid,d){ return D.sched[schedId(cid,d)]; }
+/* μόνιμη θέση (Γραφείο / Αποθήκη): Δευτ–Παρ, όταν δεν έχει δοθεί κάτι άλλο */
+const POSTS={office:'🏢 Γραφείο', wh:'🏭 Αποθήκη'};
+function crewPost(c){ return c&&POSTS[c.post]?c.post:''; }
+function onLeave(c,d){ return (c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); }
+function postDefault(c,d){ const p=crewPost(c); if(!p) return null; const w=new Date(d+'T00:00:00').getDay(); if(w===0||w===6||onLeave(c,d)) return null; return {t:p, auto:true}; }
+function schedItems(c,d){ const s=schedOf(c.id,d); if(s&&((s.items||[]).length)) return s.items; const def=postDefault(c,d); return def?[def]:[]; }
+function crewOrdered(){ const all=crewSorted(Object.values(D.crew).filter(c=>!c.inactive)); return [...all.filter(c=>!crewPost(c)), ...sortBy(all.filter(c=>crewPost(c)),c=>(c.post==='office'?'0':'1')+c.name)]; }
 function evTime(e){ return e.allDay?'':(e.startTime||'')+(e.endTime?'–'+e.endTime:''); }
 
 /* δεδομένα εβδομάδας (και για PDF / εκτύπωση) */
 function crewWeekData(ws){
   const days=[...Array(7)].map((_,i)=>addDays(ws,i));
-  const people=crewSorted(Object.values(D.crew).filter(c=>!c.inactive)).map(c=>({...c, off:[...(c.off||[])]}));
+  const people=crewOrdered().map(c=>({...c, off:[...(c.off||[])]}));
   const asg={}, evMap={};
   for(const d of days) for(const e of calOn(d)) evMap[e.id]=evMap[e.id]||{o:calAsOrder(e), list:[]};
-  for(const c of people) for(const d of days){ const s=schedOf(c.id,d); if(!s) continue;
-    for(const it of s.items||[]){
+  for(const c of people) for(const d of days){ const s=schedOf(c.id,d)||{note:''}; const its=schedItems(D.crew[c.id]||c,d); if(!its.length) continue;
+    for(const it of its){
       if(it.t==='off'){ c.off.push({start:d, end:d, note:'Ρεπό', repo:true}); continue; }
       const a={cid:c.id, role:c.role||'', start:d, end:d, from:it.from||'', to:it.to||'', note:s.note||''};
-      if(it.t==='wh'){ (asg[c.id]=asg[c.id]||[]).push({a, o:{id:'wh', name:'🏭 Αποθήκη', status:'wh', start:d, end:d, number:''}}); continue; }
+      if(POSTS[it.t]){ (asg[c.id]=asg[c.id]||[]).push({a, o:{id:it.t, name:POSTS[it.t], status:it.t, start:d, end:d, number:''}}); continue; }
       const e=calById(it.ev); const o=e?calAsOrder(e):{id:it.ev, name:it.title||'Δουλειά', venue:it.loc||'', status:it.kind==='opt'?'option':'reserved', start:d, end:d, number:''};
       if(!a.from&&e&&!e.allDay&&e.start===d) { a.from=e.startTime||''; a.to=e.end===d?(e.endTime||''):''; }
       (asg[c.id]=asg[c.id]||[]).push({a, o}); (evMap[o.id]=evMap[o.id]||{o, list:[]}).list.push(a); } }
@@ -36,21 +43,21 @@ function calAsOrder(e){ return {id:e.id, name:e.title, venue:e.location||'', sta
 
 function schedChip(it, d){ if(it.t==='off') return `<span class="cchip repo">😴 Ρεπό</span>`;
   const tm=(it.from||'')+(it.to?'–'+it.to:'');
-  if(it.t==='wh') return `<span class="cchip wh">🏭 Αποθήκη${tm?` <small>${esc(tm)}</small>`:''}</span>`;
+  if(POSTS[it.t]) return `<span class="cchip ${it.t}${it.auto?' auto':''}" ${it.auto?'title="Μόνιμη θέση (αυτόματα Δευτέρα–Παρασκευή)"':''}>${POSTS[it.t]}${tm?` <small>${esc(tm)}</small>`:''}</span>`;
   const e=calById(it.ev); const kind=e?e.kind:(it.kind||'ok');
   return `<span class="cchip cal-${kind}" title="${esc((e&&e.location)||it.loc||'')}">${tm?`<small>${esc(tm)}</small> `:''}${esc((e&&e.title)||it.title||'Δουλειά')}${e?'':' <small>(διαγράφηκε)</small>'}</span>`; }
 
 function crewSchedule(){
   calLoad();
   const t=today(); const ws=UI.crewWeek||defWeek(); const days=[...Array(7)].map((_,i)=>addDays(ws,i));
-  const people=crewSorted(Object.values(D.crew).filter(c=>!c.inactive)); const edit=crewCanEdit();
+  const people=crewOrdered(); const edit=crewCanEdit(); const firstPost=people.find(c=>crewPost(c));
   const head=days.map(d=>{ const dt=new Date(d+'T00:00:00'); return `<th class="${d===t?'td':''} ${[0,6].includes(dt.getDay())?'we':''}">${DOW_S[dt.getDay()]}<br><b>${dt.getDate()}/${dt.getMonth()+1}</b></th>`; }).join('');
   const evRow=`<tr class="evrow"><th class="nm"><b>📅 Δουλειές</b><div class="xs muted">από το ημερολόγιο</div></th>${days.map(d=>`<td class="${d===t?'td':''}">${calOn(d).map(e=>`<div class="cchip cal-${e.kind}" title="${esc([e.location,e.desc].filter(Boolean).join(' · '))}">${evTime(e)?`<small>${esc(e.start===d?e.startTime:'')}</small> `:''}${esc(e.title)}</div>`).join('')||'<span class="faint xs">—</span>'}</td>`).join('')}</tr>`;
   const empty={}; let emptyN=0;
-  const rows=people.map(c=>`<tr><th class="nm"><div class="pcell">${crewAv(c,26)}<div><a class="lk" href="#" data-act="crew-edit" data-id="${c.id}">${esc(c.name)}</a><div class="xs muted">${esc(c.role||'')}</div></div></div></th>${days.map(d=>{
-      const s=schedOf(c.id,d); const leave=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); const items=(s&&s.items)||[];
+  const rows=people.map(c=>`${c===firstPost?`<tr class="postsep"><th colspan="8">🏢 Γραφείο & υποστήριξη <span class="xs muted">(μόνιμη θέση Δευτέρα–Παρασκευή, εκτός αν δώσεις κάτι άλλο)</span></th></tr>`:''}<tr class="${crewPost(c)?'postrow':''}"><th class="nm"><div class="pcell">${crewAv(c,26)}<div><a class="lk" href="#" data-act="crew-edit" data-id="${c.id}">${esc(c.name)}</a><div class="xs muted">${esc(c.role||'')}</div></div></div></th>${days.map(d=>{
+      const s=schedOf(c.id,d); const leave=onLeave(c,d); const items=schedItems(c,d);
       const jobs=items.filter(i=>i.t==='job'); const clash=jobs.length>1&&new Set(jobs.map(j=>j.ev)).size>1;
-      if(!items.length&&!leave){ empty[d]=(empty[d]||0)+1; emptyN++; }
+      if(!items.length&&!leave&&!crewPost(c)){ empty[d]=(empty[d]||0)+1; emptyN++; }
       return `<td class="schcell ${d===t?'td':''} ${clash?'clash':''} ${edit?'ed':''}" ${edit?`data-act="sch-cell" data-cid="${c.id}" data-d="${d}"`:''}>${leave?`<span class="cchip off" title="${esc(leave.note||'')}">${esc(leave.note||'Άδεια')}</span>`:''}${items.map(it=>schedChip(it,d)).join('')}${s&&s.note?`<div class="xs muted">${esc(s.note)}</div>`:''}${!items.length&&!leave&&edit?'<span class="addhint">+</span>':''}</td>`; }).join('')}</tr>`).join('');
   const foot=edit&&people.length?`<tr class="emptyrow"><th class="nm xs muted">Χωρίς πρόγραμμα</th>${days.map(d=>`<td>${empty[d]?`<span class="xs" style="color:var(--orange)">⚠ ${empty[d]}</span> <a href="#" class="xs lk" data-act="sch-fill" data-d="${d}" title="Ρεπό σε όσους δεν έχουν πρόγραμμα αυτή τη μέρα">→ ρεπό</a>`:'<span class="xs" style="color:var(--green)">✓</span>'}</td>`).join('')}</tr>`:'';
   const calInfo=CAL.feeds?`<span class="xs muted">Ημερολόγιο: ${CAL.loading?'ενημέρωση…':CAL.at?'ενημερώθηκε '+new Date(CAL.at).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit'}):''}</span> <button class="btn sm ghost" data-act="cal-refresh" title="Ανανέωση από το Google">↻</button>`
@@ -58,12 +65,12 @@ function crewSchedule(){
   return `<div class="row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap"><button class="btn" data-act="crew-wk" data-v="-7">‹</button><button class="btn" data-act="crew-wk" data-v="0">Αυτή η εβδομάδα</button><button class="btn" data-act="crew-wk" data-v="7">›</button>
       <b style="margin:0 8px">${weekLabel(ws)}</b>${calInfo}<div class="grow"></div><button class="btn keep-m" data-act="crew-wk-print">📄 PDF εβδομάδας</button></div>
     ${people.length?`<div class="card p0"><div class="cal crewcal"><table><thead><tr><th class="nm">Άτομο</th>${head}</tr></thead><tbody>${evRow}${rows}${foot}</tbody></table></div></div>
-    <div class="small muted schleg" style="margin-top:8px">${edit?'Πάτα ένα κελί για να δώσεις δουλειά, Αποθήκη ή Ρεπό. ':''}<span class="cchip cal-ok">κλεισμένη</span> <span class="cchip cal-opt">προς επιβεβαίωση</span> <span class="cchip wh">🏭 Αποθήκη</span> <span class="cchip repo">😴 Ρεπό</span> · Κόκκινο κελί = δύο διαφορετικές δουλειές την ίδια μέρα.</div>`
+    <div class="small muted schleg" style="margin-top:8px">${edit?'Πάτα ένα κελί για να δώσεις δουλειά, Αποθήκη ή Ρεπό. ':''}<span class="cchip cal-ok">κλεισμένη</span> <span class="cchip cal-opt">προς επιβεβαίωση</span> <span class="cchip wh">🏭 Αποθήκη</span> <span class="cchip office">🏢 Γραφείο</span> <span class="cchip repo">😴 Ρεπό</span> · Κόκκινο κελί = δύο διαφορετικές δουλειές την ίδια μέρα.</div>`
     :'<div class="card empty"><b>Δεν υπάρχουν άτομα</b>Πρόσθεσε πρώτα το προσωπικό σου.</div>'}`;
 }
 ACT['cal-refresh']=async()=>{ CAL.loading=true; render(); try{ await api('/api/cal/refresh',{}); }catch(e){ toast(e.error,true); } CAL.loading=false; await calLoad(true); render(); };
 ACT['sch-fill']=(el,e)=>{ e&&e.preventDefault(); const d=el.dataset.d; const ops=[];
-  for(const c of Object.values(D.crew).filter(c=>!c.inactive)){ const s=schedOf(c.id,d); const leave=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); if((s&&(s.items||[]).length)||leave) continue; ops.push({op:'put', coll:'sched', id:schedId(c.id,d), doc:{cid:c.id, date:d, items:[{t:'off'}], note:''}}); }
+  for(const c of Object.values(D.crew).filter(c=>!c.inactive&&!crewPost(c))){ const s=schedOf(c.id,d); const leave=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); if((s&&(s.items||[]).length)||leave) continue; ops.push({op:'put', coll:'sched', id:schedId(c.id,d), doc:{cid:c.id, date:d, items:[{t:'off'}], note:''}}); }
   if(ops.length) commit(ops, `Ρεπό σε ${ops.length} άτομα (${fmtD(d)})`); };
 
 /* ---------- παράθυρο κελιού ---------- */
@@ -79,11 +86,13 @@ function drawSch(){ const m=M, c=D.crew[m.cid], d=m.d; const dt=new Date(d+'T00:
       ${it?`<div class="schsub">${tm(it,'ev:'+e.id)}${multi?`<label class="xs row" style="gap:6px"><input type="checkbox" data-sch-span="${e.id}" ${m.span[e.id]!==false?'checked':''}> και τις υπόλοιπες ημέρες της δουλειάς</label>`:''}</div>`:''}</div>`; };
   openModal(`<div class="dlg-h"><h2>${esc(c.name)} · ${DOW_L[dt.getDay()]} ${dt.getDate()}/${dt.getMonth()+1}</h2><button class="icon" data-act="modal-close">✕</button></div>
   <div class="dlg-b">
+    ${crewPost(c)&&!m.items.length?`<div class="xs muted" style="margin-bottom:6px">Χωρίς επιλογή → ${POSTS[c.post]} (μόνιμη θέση, Δευτέρα–Παρασκευή).</div>`:''}
     <div class="small b">Δουλειές της ημέρας</div>
     ${evs.length?evs.map(evRow).join(''):`<div class="xs muted">Δεν υπάρχουν δουλειές στο ημερολόγιο αυτή τη μέρα.</div>`}
     ${orphan.map(it=>`<div class="schopt on"><label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" checked data-sch-orphan="${esc(it.ev)}"><span><b>${esc(it.title||'Δουλειά')}</b> <span class="xs muted">(δεν υπάρχει πια στο ημερολόγιο)</span></span></label></div>`).join('')}
     <div class="small b" style="margin-top:6px">Ή</div>
     <div class="schopt ${has('wh')?'on':''}"><label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" data-sch-k="wh" ${has('wh')?'checked':''}><b>🏭 Αποθήκη</b></label>${has('wh')?`<div class="schsub">${tm(has('wh'),'wh')}</div>`:''}</div>
+    <div class="schopt ${has('office')?'on':''}"><label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" data-sch-k="office" ${has('office')?'checked':''}><b>🏢 Γραφείο</b></label>${has('office')?`<div class="schsub">${tm(has('office'),'office')}</div>`:''}</div>
     <div class="schopt ${has('off')?'on':''}"><label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" data-sch-k="off" ${has('off')?'checked':''}><b>😴 Ρεπό</b></label></div>
     <label class="f">Σημείωση (φαίνεται στο πρόγραμμα)<input type="text" data-sch-note value="${esc(m.note)}" placeholder="π.χ. ραντεβού 08:00 στην αποθήκη"></label>
   </div>
@@ -93,7 +102,7 @@ ON_CHANGE.push(el=>{ if(!M||M.type!=='sch') return false; const m=M;
   if(el.dataset.schOrphan){ m.items=m.items.filter(i=>!(i.t==='job'&&i.ev===el.dataset.schOrphan)); drawSch(); return true; }
   if(el.dataset.schK){ const k=el.dataset.schK; if(el.checked){ if(k==='off') m.items=[]; else m.items=m.items.filter(i=>i.t!=='off'); m.items.push({t:k}); } else m.items=m.items.filter(i=>i.t!==k); drawSch(); return true; }
   if(el.dataset.schSpan){ m.span[el.dataset.schSpan]=el.checked; return true; }
-  if(el.dataset.schT){ const [k,id]=el.dataset.schT.split(':'); const it=k==='wh'?m.items.find(i=>i.t==='wh'):m.items.find(i=>i.t==='job'&&i.ev===id); if(it) it[el.dataset.f]=el.value; return true; }
+  if(el.dataset.schT){ const [k,id]=el.dataset.schT.split(':'); const it=POSTS[k]?m.items.find(i=>i.t===k):m.items.find(i=>i.t==='job'&&i.ev===id); if(it) it[el.dataset.f]=el.value; return true; }
   return false; });
 ON_INPUT.push(el=>{ if(M&&M.type==='sch'&&el.hasAttribute('data-sch-note')){ M.note=el.value; return true; } return false; });
 ACT['sch-clear']=()=>{ M.items=[]; M.note=''; drawSch(); };
