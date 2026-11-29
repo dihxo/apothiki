@@ -101,7 +101,9 @@ function render(){
   const bindFocus = af && af.dataset && af.dataset.bind ? {b:af.dataset.bind, pos:af.selectionStart} : null;
   const qeFocus = af && af.dataset && af.dataset.qe ? {qe:af.dataset.qe, id:af.dataset.id, v:af.value} : null;
   const ab=$('#oAddRes'), ai=$('#oAdd'); const addKeep=(ab&&ai&&ab.style.display!=='none')?{q:ai.value, sc:ab.scrollTop, shown:ADD_SHOWN, foc:document.activeElement===ai}:null;
+  const calKeep=(UI._lastRoute===r)?[...document.querySelectorAll('#view .cal')].map(c=>[c.scrollTop,c.scrollLeft]):null; const winY=window.scrollY; UI._lastRoute=r;
   $('#view').innerHTML = (!can('staff')?`<div class="banner blue">Έχεις πρόσβαση μόνο για ανάγνωση.</div>`:'') + html;
+  if(calKeep&&calKeep.length){ document.querySelectorAll('#view .cal').forEach((c,i)=>{ if(calKeep[i]){ c.scrollTop=calKeep[i][0]; c.scrollLeft=calKeep[i][1]; } }); if(Math.abs(window.scrollY-winY)>2) window.scrollTo(0,winY); }
   if(afId){ const n=document.getElementById(afId); if(n) n.focus(); }
   if(qeFocus){ const n=document.querySelector(`.qedit[data-qe="${qeFocus.qe}"][data-id="${qeFocus.id}"]`); if(n){ n.value=qeFocus.v; n.focus(); } }
   if(bindFocus){ const n=document.querySelector(`[data-bind="${bindFocus.b}"]`); if(n){ n.focus(); try{ n.setSelectionRange(bindFocus.pos,bindFocus.pos); }catch(e){} } }

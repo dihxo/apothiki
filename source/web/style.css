@@ -759,3 +759,5 @@ tbody.ogrp tr.gsum .gs b{color:var(--ink);font-size:14.5px}
 .crewhd h1{font-size:20px;margin:0}
 .crewhd .tabs{margin:0;border:none}
 @media(min-width:701px){.crewcal table{table-layout:fixed;width:100%}.crewcal thead th.nm{width:210px}.crewcal tr.postsep th{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+/* πρόγραμμα στον υπολογιστή: κύλιση με τη σελίδα (δεν «πετάει» στην αρχή μετά από επιλογή) */
+@media(min-width:701px){.cal.crewcal{max-height:none;overflow:visible}.cal.crewcal thead th{top:60px;z-index:4}.cal.crewcal thead th.nm{z-index:5}}
