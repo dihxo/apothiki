@@ -17,7 +17,7 @@ VIEWS.dashboard = () => {
   const prods=Object.values(D.products);
   const standalone=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
-  const mq=isM()?`<div class="mquick"><a href="#wh" class="mq-a">${svg('truck')}<b>Αποθήκη</b><small>${pickToday.length} φόρτωση · ${retToday.length+late.length} επιστροφή</small></a><button class="mq-a" data-act="bn-scan">${svg('scan')}<b>Σάρωση</b><small>QR / barcode</small></button>${can('staff')?`<button class="mq-a" data-act="new-order">${svg('orders')}<b>Νέα</b><small>παραγγελία</small></button>`:''}</div>
+  const mq=isM()?`<div class="mquick"><a href="#wh" class="mq-a">${svg('truck')}<b>Αποθήκη</b><small>${pickToday.length} φόρτωση · ${retToday.length+late.length} επιστροφή</small></a><button class="mq-a" data-act="bn-scan">${svg('scan')}<b>Σάρωση</b><small>QR / barcode</small></button>${can('staff')?`<button class="mq-a" data-act="new-order">${svg('orders')}<b>Νέα</b><small>παραγγελία</small></button>`:''}<button class="mq-a" data-act="go-sched">${svg('crew')}<b>Πρόγραμμα</b><small>προσωπικού</small></button><a href="#products" class="mq-a">${svg('box')}<b>Εξοπλισμός</b><small>${Object.keys(D.products||{}).length} προϊόντα</small></a></div>
     ${!standalone&&!UI.noInstall&&(ios||window._bip)?`<div class="banner minst"><img src="icon-192.png" alt=""><div class="grow"><b>Βάλε την Αποθήκη στην αρχική οθόνη</b><div class="small">${ios?'Πάτα <b>Κοινοποίηση</b> <span style="font-size:15px">⎋</span> κάτω και μετά <b>«Προσθήκη στην οθόνη Αφετηρίας»</b>.':'Ανοίγει σαν κανονική εφαρμογή, σε πλήρη οθόνη.'}</div></div>${!ios?'<button class="btn pri sm" data-act="pwa-install">Εγκατάσταση</button>':''}<button class="icon" data-act="pwa-hide">✕</button></div>`:''}`:'';
   return mq+`
   <div class="ph"><div><h1>${(h=>h<12?'Καλημέρα':(h<18?'Καλησπέρα':'Καλό βράδυ'))(new Date().getHours())}${UI.me.name?', '+esc(UI.me.name.split(' ')[0]):''} 👋</h1><p class="sub">${new Date().toLocaleDateString('el-GR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p></div>
@@ -758,3 +758,5 @@ ACT['cp-apply']=()=>{ const d=UI.draft; if(!d) return closeModal(); const ch=cpC
     if(b<=0){ d.lines=d.lines.filter(l=>l.pid!==id); continue; }
     const others=ls.slice(1).reduce((a,l)=>a+num(l.qty),0); if(b>others) ls[0].qty=b-others; else { ls[0].qty=b; d.lines=d.lines.filter(l=>l.pid!==id||l===ls[0]); } }
   closeModal(); dirty(); toast(`Ενημερώθηκε η παραγγελία (${ch.length} ${ch.length===1?'αλλαγή':'αλλαγές'})`); };
+
+ACT['go-sched']=()=>{ UI.crewTab='schedule'; UI.schDay=today(); if(route()==='crew') render(); else location.hash='crew'; };

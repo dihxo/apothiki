@@ -18,7 +18,23 @@ function crewPost(c){ return c&&POSTS[c.post]?c.post:''; }
 function onLeave(c,d){ return (c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); }
 function postDefault(c,d){ const p=crewPost(c); if(!p) return null; const w=new Date(d+'T00:00:00').getDay(); if(w===0||w===6||onLeave(c,d)) return null; return {t:p, auto:true}; }
 function schedItems(c,d){ const s=schedOf(c.id,d); if(s&&((s.items||[]).length)) return s.items; const def=postDefault(c,d); return def?[def]:[]; }
-function crewOrdered(){ const all=crewSorted(Object.values(D.crew).filter(c=>!c.inactive)); return [...all.filter(c=>!crewPost(c)), ...sortBy(all.filter(c=>crewPost(c)),c=>(c.post==='office'?'0':'1')+c.name)]; }
+/* στο πρόγραμμα: οι μόνιμοι πάντα· οι εξωτερικοί μόνο αν έχουν πρόγραμμα την εβδομάδα ή αν προστέθηκαν */
+UI.schExtra=UI.schExtra||[];
+function isFree(c){ return c.type==='freelance'; }
+function freeInWeek(c,ws){ for(let i=0;i<7;i++){ const s=schedOf(c.id,addDays(ws,i)); if(s&&((s.items||[]).length||s.note)) return true; } return false; }
+function crewOrdered(ws){ ws=ws||UI.crewWeek||defWeek(); const all=crewSorted(Object.values(D.crew).filter(c=>!c.inactive));
+  const vis=all.filter(c=>!isFree(c)||freeInWeek(c,ws)||UI.schExtra.includes(c.id));
+  return [...vis.filter(c=>!crewPost(c)&&!isFree(c)), ...vis.filter(c=>!crewPost(c)&&isFree(c)), ...sortBy(vis.filter(c=>crewPost(c)),c=>(c.post==='office'?'0':'1')+c.name)]; }
+function freeHidden(ws){ const vis=new Set(crewOrdered(ws).map(c=>c.id)); return crewSorted(Object.values(D.crew).filter(c=>!c.inactive&&isFree(c)&&!vis.has(c.id))); }
+function freeTag(c,ws){ return isFree(c)?` <span class="tag" style="font-size:10.5px">Εξωτ.</span>${UI.schExtra.includes(c.id)&&!freeInWeek(c,ws||UI.crewWeek||defWeek())?` <a href="#" class="xs lk" data-act="sch-free-rm" data-id="${c.id}" data-stop title="Αφαίρεση από το πρόγραμμα">✕</a>`:''}`:''; }
+function freeAddBtn(ws, full){ const h=freeHidden(ws); return crewCanEdit()&&h.length?`<button class="btn ${full?'':'sm'}" ${full?'style="width:100%;margin-top:8px"':''} data-act="sch-free-add">＋ Εξωτερικός συνεργάτης</button>`:''; }
+ACT['sch-free-rm']=(el,e)=>{ e&&e.preventDefault(); e&&e.stopPropagation(); UI.schExtra=UI.schExtra.filter(x=>x!==el.dataset.id); render(); };
+ACT['sch-free-add']=el=>{ const was=document.getElementById('schpop'); schPopClose(); if(was&&was.dataset.k==='free') return; const h=freeHidden();
+  const p=document.createElement('div'); p.id='schpop'; p.dataset.k='free';
+  p.innerHTML=`<div class="schpop-h"><b>Πρόσθεσε στο πρόγραμμα</b></div>${h.map(c=>`<button class="schq" data-act="sch-free-pick" data-id="${c.id}">${esc(c.name)}${c.role?` <small>${esc(c.role)}</small>`:''}</button>`).join('')}`;
+  document.body.appendChild(p); const r=el.getBoundingClientRect(); const vw=document.documentElement.clientWidth; const w=Math.min(320, vw-16);
+  p.style.width=w+'px'; p.style.left=Math.max(8, Math.min(r.left+window.scrollX, window.scrollX+vw-w-8))+'px'; p.style.top=(r.bottom+window.scrollY+4)+'px'; };
+ACT['sch-free-pick']=el=>{ UI.schExtra=[...new Set([...UI.schExtra, el.dataset.id])]; schPopClose(); render(); };
 function jobItem(e){ return {t:'job', ev:e.id, title:e.title, kind:e.kind, loc:e.location||''}; }
 function evChip(e){ return `<div class="cchip cal-${e.kind}" title="${esc([e.location,e.desc].filter(Boolean).join(' · '))}">${esc(e.title)}</div>`; }
 function evTime(e){ return e.allDay?'':(e.startTime||'')+(e.endTime?'–'+e.endTime:''); }
@@ -26,7 +42,7 @@ function evTime(e){ return e.allDay?'':(e.startTime||'')+(e.endTime?'–'+e.endT
 /* δεδομένα εβδομάδας (και για PDF / εκτύπωση) */
 function crewWeekData(ws){
   const days=[...Array(7)].map((_,i)=>addDays(ws,i));
-  const people=crewOrdered().map(c=>({...c, off:[...(c.off||[])]}));
+  const people=crewOrdered(ws).map(c=>({...c, off:[...(c.off||[])]}));
   const asg={}, evMap={};
   for(const d of days) for(const e of calOn(d)) evMap[e.id]=evMap[e.id]||{o:calAsOrder(e), list:[]};
   for(const c of people) for(const d of days){ const s=schedOf(c.id,d)||{note:''}; const its=schedItems(D.crew[c.id]||c,d); if(!its.length) continue;
@@ -51,11 +67,11 @@ function schedChip(it, d){ if(it.t==='off') return `<span class="cchip repo">�
 function crewSchedule(){ if(isM()) return crewScheduleM();
   calLoad();
   const t=today(); const ws=UI.crewWeek||defWeek(); const days=[...Array(7)].map((_,i)=>addDays(ws,i));
-  const people=crewOrdered(); const edit=crewCanEdit(); const firstPost=people.find(c=>crewPost(c));
+  const people=crewOrdered(ws); const edit=crewCanEdit(); const firstPost=people.find(c=>crewPost(c));
   const head=days.map(d=>{ const dt=new Date(d+'T00:00:00'); return `<th class="${d===t?'td':''} ${[0,6].includes(dt.getDay())?'we':''}">${DOW_S[dt.getDay()]}<br><b>${dt.getDate()}/${dt.getMonth()+1}</b></th>`; }).join('');
   const evRow=`<tr class="evrow"><th class="nm"><b>📅 Δουλειές</b><div class="xs muted">από το ημερολόγιο</div></th>${days.map(d=>`<td class="${d===t?'td':''}">${calOn(d).map(e=>evChip(e)).join('')||'<span class="faint xs">—</span>'}</td>`).join('')}</tr>`;
   const empty={}; let emptyN=0;
-  const rows=people.map(c=>`${c===firstPost?`<tr class="postsep"><th colspan="8">🏢 Γραφείο & υποστήριξη <span class="xs muted">(μόνιμη θέση Δευτέρα–Παρασκευή, εκτός αν δώσεις κάτι άλλο)</span></th></tr>`:''}<tr class="${crewPost(c)?'postrow':''}"><th class="nm"><div class="pcell">${crewAv(c,26)}<div><a class="lk" href="#" data-act="crew-edit" data-id="${c.id}">${esc(c.name)}</a><div class="xs muted">${esc(c.role||'')}</div></div></div></th>${days.map(d=>{
+  const rows=people.map(c=>`${c===firstPost?`<tr class="postsep"><th colspan="8">🏢 Γραφείο & υποστήριξη <span class="xs muted">(μόνιμη θέση Δευτέρα–Παρασκευή, εκτός αν δώσεις κάτι άλλο)</span></th></tr>`:''}<tr class="${crewPost(c)?'postrow':''}"><th class="nm"><div class="pcell">${crewAv(c,26)}<div><a class="lk" href="#" data-act="crew-edit" data-id="${c.id}">${esc(c.name)}</a>${freeTag(c,ws)}<div class="xs muted">${esc(c.role||'')}</div></div></div></th>${days.map(d=>{
       const s=schedOf(c.id,d); const leave=onLeave(c,d); const items=schedItems(c,d);
       const jobs=items.filter(i=>i.t==='job'); const clash=jobs.length>1&&new Set(jobs.map(j=>j.ev)).size>1;
       if(!items.length&&!leave&&!crewPost(c)){ empty[d]=(empty[d]||0)+1; emptyN++; }
@@ -66,6 +82,7 @@ function crewSchedule(){ if(isM()) return crewScheduleM();
   return `<div class="row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap"><button class="btn" data-act="crew-wk" data-v="-7">‹</button><button class="btn" data-act="crew-wk" data-v="0">Αυτή η εβδομάδα</button><button class="btn" data-act="crew-wk" data-v="7">›</button>
       <b style="margin:0 8px">${weekLabel(ws)}</b>${calInfo}<div class="grow"></div><button class="btn keep-m" data-act="crew-wk-print">📄 PDF εβδομάδας</button></div>
     ${people.length?`<div class="card p0"><div class="cal crewcal"><table><thead><tr><th class="nm">Άτομο</th>${head}</tr></thead><tbody>${evRow}${rows}${foot}</tbody></table></div></div>
+    ${freeAddBtn(ws)?`<div style="margin-top:8px">${freeAddBtn(ws)}</div>`:''}
     <div class="small muted schleg" style="margin-top:8px">${edit?'Πάτα ένα κελί για να διαλέξεις δουλειά, Αποθήκη, Γραφείο ή Ρεπό. ':''}<span class="cchip cal-ok">κλεισμένη</span> <span class="cchip cal-opt">προς επιβεβαίωση</span> <span class="cchip wh">🏭 Αποθήκη</span> <span class="cchip office">🏢 Γραφείο</span> <span class="cchip repo">😴 Ρεπό</span> · Κόκκινο κελί = δύο διαφορετικές δουλειές την ίδια μέρα.</div>`
     :'<div class="card empty"><b>Δεν υπάρχουν άτομα</b>Πρόσθεσε πρώτα το προσωπικό σου.</div>'}`;
 }
@@ -75,7 +92,7 @@ function crewScheduleM(){
   calLoad();
   const t=today(); const ws=UI.crewWeek||defWeek(); const days=[...Array(7)].map((_,i)=>addDays(ws,i));
   let d=UI.schDay; if(!days.includes(d)) d=days.includes(t)?t:ws;
-  const people=crewOrdered(); const edit=crewCanEdit(); const firstPost=people.find(c=>crewPost(c));
+  const people=crewOrdered(ws); const edit=crewCanEdit(); const firstPost=people.find(c=>crewPost(c));
   const evs=calOn(d); let empty=0;
   const tabs=days.map(x=>{ const dt=new Date(x+'T00:00:00'); const n=calOn(x).length;
     return `<button class="schday ${x===d?'on':''} ${x===t?'td':''} ${[0,6].includes(dt.getDay())?'we':''}" data-act="sch-day" data-d="${x}"><span>${DOW_S[dt.getDay()]}</span><b>${dt.getDate()}</b>${n?`<i>${n}</i>`:'<i>&nbsp;</i>'}</button>`; }).join('');
@@ -83,13 +100,13 @@ function crewScheduleM(){
     const jobs=items.filter(i=>i.t==='job'); const clash=jobs.length>1&&new Set(jobs.map(j=>j.ev)).size>1;
     if(!items.length&&!leave&&!crewPost(c)) empty++;
     return `${c===firstPost?`<div class="schm-sep">🏢 Γραφείο & υποστήριξη</div>`:''}<div class="schm-row ${clash?'clash':''} ${edit?'ed':''}" ${edit?`data-act="sch-cell" data-cid="${c.id}" data-d="${d}"`:''}>
-      ${crewAv(c,32)}<div class="schm-n">${esc(c.name)}${s&&s.note?`<div class="xs muted">${esc(s.note)}</div>`:''}</div>
+      ${crewAv(c,32)}<div class="schm-n">${esc(c.name)}${freeTag(c,ws)}${s&&s.note?`<div class="xs muted">${esc(s.note)}</div>`:''}</div>
       <div class="schm-c">${leave?`<span class="cchip off">${esc(leave.note||'Άδεια')}</span>`:''}${items.map(it=>schedChip(it,d)).join('')}${!items.length&&!leave?`<span class="schm-empty">${edit?'＋ επιλογή':'—'}</span>`:''}</div></div>`; }).join('');
   const calInfo=CAL.feeds?`<button class="btn sm ghost" data-act="cal-refresh" title="Ανανέωση από το Google">↻ ${CAL.loading?'…':''}</button>`:(can('admin')?`<a class="lk xs" href="#setup-calendar">Σύνδεση ημερολογίου →</a>`:'');
   return `<div class="row" style="margin-bottom:10px;gap:6px;flex-wrap:nowrap"><button class="btn" data-act="crew-wk" data-v="-7">‹</button><b class="grow" style="text-align:center;font-size:14px">${weekLabel(ws)}</b><button class="btn" data-act="crew-wk" data-v="7">›</button></div>
     <div class="schdays">${tabs}</div>
     <div class="card schm-evs"><div class="row" style="justify-content:space-between;margin-bottom:4px"><b class="small">📅 Δουλειές ${DOW_L[new Date(d+'T00:00:00').getDay()]} ${fmtD(d).slice(0,5)}</b>${calInfo}</div>${evs.length?evs.map(evChip).join(''):'<div class="xs muted">Καμία δουλειά στο ημερολόγιο.</div>'}</div>
-    ${people.length?`<div class="card p0 schm">${rows}</div>
+    ${people.length?`<div class="card p0 schm">${rows}</div>${freeAddBtn(ws,true)}
       ${edit&&empty?`<button class="btn" style="width:100%;margin-top:8px" data-act="sch-fill" data-d="${d}">😴 Ρεπό σε όσους δεν έχουν πρόγραμμα (${empty})</button>`:''}
       <div class="row" style="margin-top:10px;gap:6px"><button class="btn grow" data-act="crew-wk" data-v="0">Αυτή η εβδομάδα</button><button class="btn grow keep-m" data-act="crew-wk-print">📄 PDF εβδομάδας</button></div>`
     :'<div class="card empty"><b>Δεν υπάρχουν άτομα</b>Πρόσθεσε πρώτα το προσωπικό σου.</div>'}`;
@@ -135,7 +152,7 @@ ACT['sch-q']=async el=>{ const p=document.getElementById('schpop'); if(!p) retur
   schPopClose(); await commit(ops, `Πρόγραμμα: ${crewName(cid)} ${fmtD(d)} → ${label}`, true); };
 ACT['cal-refresh']=async()=>{ CAL.loading=true; render(); try{ await api('/api/cal/refresh',{}); }catch(e){ toast(e.error,true); } CAL.loading=false; await calLoad(true); render(); };
 ACT['sch-fill']=(el,e)=>{ e&&e.preventDefault(); const d=el.dataset.d; const ops=[];
-  for(const c of Object.values(D.crew).filter(c=>!c.inactive&&!crewPost(c))){ const s=schedOf(c.id,d); const leave=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); if((s&&(s.items||[]).length)||leave) continue; ops.push({op:'put', coll:'sched', id:schedId(c.id,d), doc:{cid:c.id, date:d, items:[{t:'off'}], note:''}}); }
+  for(const c of crewOrdered(weekStart(d)).filter(c=>!crewPost(c))){ const s=schedOf(c.id,d); const leave=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); if((s&&(s.items||[]).length)||leave) continue; ops.push({op:'put', coll:'sched', id:schedId(c.id,d), doc:{cid:c.id, date:d, items:[{t:'off'}], note:''}}); }
   if(ops.length) commit(ops, `Ρεπό σε ${ops.length} άτομα (${fmtD(d)})`); };
 
 /* ---------- παράθυρο κελιού ---------- */
