@@ -720,3 +720,7 @@ tbody.ogrp tr.gsum .gs b{color:var(--ink);font-size:14.5px}
 .calhow{background:#f7f8fa;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.55}
 .calfeed{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
 .schleg .cchip{display:inline-block;margin:0 3px;width:auto}
+
+.gcolors{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 14px}
+.gcol{display:flex;align-items:center;gap:8px;font-size:13px}.gcol .sw{width:16px;height:16px;border-radius:50%;flex:none}
+.gcol select{padding:3px 6px;font-size:12.5px;max-width:150px}

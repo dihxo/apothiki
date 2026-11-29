@@ -19,13 +19,21 @@ import (
 )
 
 type calFeed struct {
-	URL   string `json:"url"`
-	Kind  string `json:"kind"` // ok = κλεισμένες (πράσινο), opt = προς επιβεβαίωση (πορτοκαλί)
-	Name  string `json:"name"`
-	Error string `json:"error,omitempty"`
-	Count int    `json:"count"`
-	At    int64  `json:"at"`
+	URL   string         `json:"url"`
+	Kind  string         `json:"kind"`                // ok = κλεισμένες (πράσινο), opt = προς επιβεβαίωση (πορτοκαλί)
+	OkC   []string       `json:"okColors,omitempty"`  // Apps Script: χρώματα γεγονότων για «κλεισμένες»
+	OptC  []string       `json:"optColors,omitempty"` // Apps Script: χρώματα για «προς επιβεβαίωση»
+	Name  string         `json:"name"`
+	Error string         `json:"error,omitempty"`
+	Count int            `json:"count"`
+	At    int64          `json:"at"`
+	Seen  map[string]int `json:"seen,omitempty"` // χρώματα που βρέθηκαν (για τις ρυθμίσεις)
 }
+
+func isGAS(u string) bool {
+	return strings.Contains(u, "script.google.com/macros/") || (os.Getenv("WH_CAL_ALLOW_HTTP") != "" && strings.Contains(u, "/macros/"))
+}
+
 type calConf struct {
 	Feeds []calFeed `json:"feeds"`
 }
@@ -95,6 +103,9 @@ func calRefresh() {
 	for i := range feeds {
 		evs, err := calFetch(feeds[i])
 		feeds[i].At = now()
+		if isGAS(feeds[i].URL) {
+			feeds[i].Seen = gasSeen(feeds[i].URL)
+		}
 		if err != nil {
 			feeds[i].Error = err.Error()
 			feeds[i].Count = 0
@@ -110,7 +121,7 @@ func calRefresh() {
 	if len(calCfg.Feeds) == len(feeds) {
 		for i := range feeds {
 			if calCfg.Feeds[i].URL == feeds[i].URL {
-				calCfg.Feeds[i].Error, calCfg.Feeds[i].Count, calCfg.Feeds[i].At = feeds[i].Error, feeds[i].Count, feeds[i].At
+				calCfg.Feeds[i].Error, calCfg.Feeds[i].Count, calCfg.Feeds[i].At, calCfg.Feeds[i].Seen = feeds[i].Error, feeds[i].Count, feeds[i].At, feeds[i].Seen
 			}
 		}
 	}
@@ -138,6 +149,9 @@ func calFetch(f calFeed) ([]calEvent, error) {
 		return nil, fmt.Errorf("το ημερολόγιο απάντησε %d — έλεγξε τη διεύθυνση", res.StatusCode)
 	}
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 30<<20))
+	if isGAS(u) {
+		return parseGAS(b, f)
+	}
 	if !strings.Contains(string(b[:min(len(b), 4000)]), "BEGIN:VCALENDAR") {
 		return nil, fmt.Errorf("η διεύθυνση δεν είναι ημερολόγιο iCal")
 	}
@@ -331,7 +345,7 @@ func hCalConfigGet(w http.ResponseWriter, r *http.Request, u Doc) {
 	defer calMu.RUnlock()
 	out := []map[string]any{}
 	for _, f := range calCfg.Feeds {
-		out = append(out, map[string]any{"url": calMask(f.URL), "kind": f.Kind, "name": f.Name, "error": f.Error, "count": f.Count, "at": f.At})
+		out = append(out, map[string]any{"url": calMask(f.URL), "kind": f.Kind, "name": f.Name, "error": f.Error, "count": f.Count, "at": f.At, "gas": isGAS(f.URL), "okColors": f.OkC, "optColors": f.OptC, "seen": f.Seen})
 	}
 	writeJSON(w, 200, map[string]any{"feeds": out, "at": calAt})
 }
@@ -339,10 +353,12 @@ func hCalConfigGet(w http.ResponseWriter, r *http.Request, u Doc) {
 func hCalConfigSave(w http.ResponseWriter, r *http.Request, u Doc) {
 	var in struct {
 		Feeds []struct {
-			URL  string `json:"url"`
-			Keep int    `json:"keep"` // >=1: κράτα την υπάρχουσα διεύθυνση #keep-1 (το πεδίο έρχεται κρυμμένο)
-			Kind string `json:"kind"`
-			Name string `json:"name"`
+			URL  string   `json:"url"`
+			Keep int      `json:"keep"` // >=1: κράτα την υπάρχουσα διεύθυνση #keep-1 (το πεδίο έρχεται κρυμμένο)
+			Kind string   `json:"kind"`
+			Name string   `json:"name"`
+			OkC  []string `json:"okColors"`
+			OptC []string `json:"optColors"`
 		} `json:"feeds"`
 	}
 	if err := readJSON(r, &in); err != nil || len(in.Feeds) > 10 {
@@ -369,7 +385,7 @@ func hCalConfigSave(w http.ResponseWriter, r *http.Request, u Doc) {
 		if k != "opt" {
 			k = "ok"
 		}
-		nf = append(nf, calFeed{URL: url, Kind: k, Name: strings.TrimSpace(f.Name)})
+		nf = append(nf, calFeed{URL: url, Kind: k, Name: strings.TrimSpace(f.Name), OkC: f.OkC, OptC: f.OptC})
 	}
 	calCfg.Feeds = nf
 	calSaveLocked()
@@ -388,4 +404,107 @@ func hCalConfigSave(w http.ResponseWriter, r *http.Request, u Doc) {
 func hCalRefresh(w http.ResponseWriter, r *http.Request, u Doc) {
 	calRefresh()
 	hCalConfigGet(w, r, u)
+}
+
+/* ---------- Google Apps Script (με χρώματα γεγονότων) ---------- */
+
+var gasSeenMu sync.Mutex
+var gasSeenMap = map[string]map[string]int{}
+
+func gasSeen(u string) map[string]int {
+	gasSeenMu.Lock()
+	defer gasSeenMu.Unlock()
+	return gasSeenMap[u]
+}
+
+func parseGAS(b []byte, f calFeed) ([]calEvent, error) {
+	var in struct {
+		Calendar string `json:"calendar"`
+		Error    string `json:"error"`
+		Events   []struct {
+			ID       string `json:"id"`
+			Title    string `json:"title"`
+			Location string `json:"location"`
+			Desc     string `json:"desc"`
+			AllDay   bool   `json:"allDay"`
+			Start    string `json:"start"`
+			End      string `json:"end"`
+			Color    string `json:"color"`
+		} `json:"events"`
+	}
+	if err := json.Unmarshal(b, &in); err != nil {
+		if strings.Contains(string(b[:min(len(b), 3000)]), "<html") || strings.Contains(string(b[:min(len(b), 3000)]), "<HTML") {
+			return nil, fmt.Errorf("το script δεν είναι δημοσιευμένο για «Οποιονδήποτε» ή χρειάζεται νέα έγκριση")
+		}
+		return nil, fmt.Errorf("μη έγκυρη απάντηση από το script")
+	}
+	if in.Error != "" {
+		return nil, fmt.Errorf("script: %s", in.Error)
+	}
+	okC, optC := f.OkC, f.OptC
+	if len(okC) == 0 && len(optC) == 0 {
+		okC, optC = []string{"10", "2"}, []string{"6"}
+	}
+	has := func(l []string, c string) bool {
+		for _, x := range l {
+			if x == c {
+				return true
+			}
+		}
+		return false
+	}
+	seen := map[string]int{}
+	var out []calEvent
+	for _, e := range in.Events {
+		c := e.Color
+		if c == "" {
+			c = "0"
+		}
+		seen[c]++
+		kind := ""
+		if has(okC, c) {
+			kind = "ok"
+		} else if has(optC, c) {
+			kind = "opt"
+		} else {
+			continue
+		}
+		st, err1 := time.Parse(time.RFC3339, e.Start)
+		en, err2 := time.Parse(time.RFC3339, e.End)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		st, en = st.In(athens), en.In(athens)
+		ev := calEvent{Title: strings.TrimSpace(e.Title), Location: strings.TrimSpace(e.Location), Desc: e.Desc, AllDay: e.AllDay, Kind: kind, Feed: f.Name}
+		if ev.Title == "" {
+			ev.Title = "(χωρίς τίτλο)"
+		}
+		ev.Start = st.Format("2006-01-02")
+		if e.AllDay {
+			if en.After(st) {
+				en = en.AddDate(0, 0, -1)
+			}
+			ev.End = en.Format("2006-01-02")
+		} else {
+			ev.StartTime, ev.EndTime = st.Format("15:04"), en.Format("15:04")
+			x := en
+			if x.After(st) && x.Hour() == 0 && x.Minute() == 0 {
+				x = x.Add(-time.Minute)
+			}
+			ev.End = x.Format("2006-01-02")
+		}
+		if ev.End < ev.Start {
+			ev.End = ev.Start
+		}
+		low := strings.ToLower(ev.Title)
+		if strings.Contains(low, "option") || strings.HasPrefix(low, "?") || strings.HasSuffix(low, "?") {
+			ev.Kind = "opt"
+		}
+		ev.ID = calID(e.ID + "|" + ev.Start)
+		out = append(out, ev)
+	}
+	gasSeenMu.Lock()
+	gasSeenMap[f.URL] = seen
+	gasSeenMu.Unlock()
+	return out, nil
 }
