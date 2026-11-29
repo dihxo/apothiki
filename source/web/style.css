@@ -754,3 +754,8 @@ tbody.ogrp tr.gsum .gs b{color:var(--ink);font-size:14.5px}
 .schm-c .cchip{white-space:normal;text-align:right;line-height:1.25;max-width:100%;font-size:12.5px;padding:4px 8px}
 .schm-empty{color:var(--faint);font-size:13px}
 .schm-sep{background:var(--soft);font-size:12.5px;font-weight:700;padding:8px 12px;border-bottom:1px solid var(--line);border-top:2px solid var(--line)}
+
+.crewhd{display:flex;align-items:center;gap:18px;margin:-6px 0 10px;flex-wrap:wrap}
+.crewhd h1{font-size:20px;margin:0}
+.crewhd .tabs{margin:0;border:none}
+@media(min-width:701px){.crewcal table{table-layout:fixed;width:100%}.crewcal thead th.nm{width:210px}.crewcal tr.postsep th{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}

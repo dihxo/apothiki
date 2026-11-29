@@ -16,6 +16,9 @@ function rateLabel(v, basis){ return num(v) ? `${money(num(v))} ${basis==='hour'
 VIEWS.crew = () => {
   const tabs=`<div class="tabs">${[['people','Άτομα'],['vehicles','Οχήματα'],['schedule','Πρόγραμμα']].map(([k,l])=>`<button class="${UI.crewTab===k?'on':''}" data-act="tab" data-k="crewTab" data-v="${k}">${l}</button>`).join('')}</div>`;
   const head=`<div class="ph"><div><h1>Συνεργείο</h1><p class="sub">Μόνιμο προσωπικό, εξωτερικοί συνεργάτες και πρόγραμμα εργασιών</p></div><div class="row">${can('staff')&&!NOPRICE()?`<button class="btn keep-m" data-act="acl-open">📋 Λίστα ατόμων & οχημάτων (PDF)</button>`:''}${crewCanEdit()?`<button class="btn keep-m" data-act="crew-link">🔗 Σύνδεσμος για το προσωπικό</button>${UI.crewTab==='vehicles'?'<button class="btn pri" data-act="veh-new">+ Νέο όχημα</button>':'<button class="btn pri" data-act="crew-new">+ Νέο άτομο</button>'}`:''}</div></div>`;
+  if(UI.crewTab==='schedule'&&!isM()){ // συμπαγής κεφαλίδα: περισσότερος χώρος για το προσωπικό
+    const ctabs=[['people','Άτομα'],['vehicles','Οχήματα'],['schedule','Πρόγραμμα']].map(([k,l])=>`<button class="${UI.crewTab===k?'on':''}" data-act="tab" data-k="crewTab" data-v="${k}">${l}</button>`).join('');
+    return `<div class="crewhd"><h1>Συνεργείο</h1><div class="tabs">${ctabs}</div><div class="grow"></div>${crewCanEdit()?`<button class="btn sm" data-act="crew-link">🔗 Σύνδεσμος προσωπικού</button>`:''}</div>`+crewSchedule(); }
   return head+tabs+(UI.crewTab==='schedule'?crewSchedule():UI.crewTab==='vehicles'?crewVehicles():crewPeople());
 };
 function crewPeople(){
