@@ -136,7 +136,7 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 		list, _ := s["items"].([]any)
 		for _, x := range list {
 			it, _ := x.(map[string]any)
-			e := ent{cid, d, sv(it, "from"), sv(it, "to"), sv(s, "note")}
+			e := ent{cid, d, "", "", sv(s, "note")} // χωρίς ώρες
 			switch sv(it, "t") {
 			case "off":
 				l, _ := off[cid].([]any)
@@ -150,7 +150,7 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 					o["status"] = "option"
 				}
 				if ev, ok := evs[id]; ok {
-					o["title"], o["venue"], o["start"], o["end"], o["startTime"], o["endTime"] = ev.Title, ev.Location, ev.Start, ev.End, ev.StartTime, ev.EndTime
+					o["title"], o["venue"], o["start"], o["end"] = ev.Title, ev.Location, ev.Start, ev.End
 					o["status"] = map[bool]string{true: "option", false: "reserved"}[ev.Kind == "opt"]
 				}
 				byKey[id] = append(byKey[id], e)

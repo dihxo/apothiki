@@ -107,7 +107,7 @@ function team(off){
     if(!gs.length&&!offs.length){ html+='<div class="cu" style="margin:0 4px 6px">— Χωρίς δουλειές</div>'; continue; }
     for(const g of gs){ const o=g.o;
       html+=`<div class="job"><div class="ti" style="margin:0">${esc(o.title||o.customer||o.number)}</div>${o.title&&o.customer?`<div class="cu">${esc(o.customer)}</div>`:''}${o.venue?`<div class="cu">📍 ${esc(o.venue)}</div>`:''}${o.status==='option'?'<div class="row"><span class="tag opt">Προς επιβεβαίωση</span></div>':''}
-        <div style="margin-top:8px">${g.list.sort((a,b)=>(a.from||'')>(b.from||'')?1:-1).map(j=>`<div class="li"><b style="font-weight:600">${esc(name(j.cid))}</b><span>${esc(j.role||'')} · ${esc(j.from||'')}–${esc(j.to||'')}</span></div>`).join('')}</div></div>`; }
+        <div style="margin-top:8px">${g.list.sort((a,b)=>(a.from||'')>(b.from||'')?1:-1).map(j=>`<div class="li"><b style="font-weight:600">${esc(name(j.cid))}</b><span>${esc(j.role||'')}${j.from?' · '+esc(j.from)+(j.to?'–'+esc(j.to):''):''}</span></div>`).join('')}</div></div>`; }
     if(offs.length) html+=`<div class="off">🌴 ${offs.map(o=>esc(name(o.id))+(o.x.note?' ('+esc(o.x.note)+')':'')).join(', ')}</div>`;
   }
   if(!any) html+='';
@@ -138,7 +138,7 @@ function person(id){
       <div class="row">${j.role?`<span class="tag">${esc(j.role)}</span>`:''}${o.status==='option'?'<span class="tag opt">Προς επιβεβαίωση</span>':''}${o.number?`<span class="tag opt">${esc(o.number)}</span>`:''}</div>
       ${o.venue?`<a class="venue" href="${maps}" target="_blank" rel="noopener">📍<span><b>${esc(o.venue)}</b>Άνοιγμα στον χάρτη →</span></a>`:''}
       ${j.note?`<div class="note">${esc(j.note)}</div>`:''}
-      ${mates.length?`<details><summary>Ομάδα (${mates.length})</summary>${mates.map(m=>`<div class="li">${esc(m.name)}<span>${esc(m.role||'')} ${esc(m.from||'')}–${esc(m.to||'')}</span></div>`).join('')}</details>`:''}
+      ${mates.length?`<details><summary>Ομάδα (${mates.length})</summary>${mates.map(m=>`<div class="li">${esc(m.name)}<span>${esc(m.role||'')}${m.from?' '+esc(m.from)+(m.to?'–'+esc(m.to):''):''}</span></div>`).join('')}</details>`:''}
       ${j.equipment.length?`<details><summary>Εξοπλισμός (${j.equipment.length})</summary>${j.equipment.map(e=>`<div class="li">${esc(e.name)}<span>× ${esc(e.qty)}</span></div>`).join('')}</details>`:''}
     </div>`; };
   const lbl=d=>d===t?'Σήμερα · '+dd(d):(d===addD(t,1)?'Αύριο · '+dd(d):dd(d));
