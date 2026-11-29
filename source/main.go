@@ -82,7 +82,7 @@ var (
 // Collections editable through the generic API (users have their own endpoints).
 var editable = map[string]bool{
 	"categories": true, "products": true, "units": true, "customers": true,
-	"orders": true, "maintenance": true, "settings": true, "crew": true, "vehicles": true,
+	"orders": true, "maintenance": true, "settings": true, "crew": true, "vehicles": true, "sched": true,
 }
 
 func loadDB() {
@@ -99,7 +99,7 @@ func loadDB() {
 	if db.Counters == nil {
 		db.Counters = map[string]int64{}
 	}
-	for _, c := range []string{"categories", "products", "units", "customers", "orders", "maintenance", "crew", "vehicles", "settings", "users"} {
+	for _, c := range []string{"categories", "products", "units", "customers", "orders", "maintenance", "crew", "vehicles", "sched", "settings", "users"} {
 		if db.Colls[c] == nil {
 			db.Colls[c] = map[string]Doc{}
 		}
@@ -773,7 +773,7 @@ func hBatch(w http.ResponseWriter, r *http.Request, u Doc) {
 			fail(w, 403, "Μόνο οι διαχειριστές αλλάζουν τις ρυθμίσεις")
 			return
 		}
-		if isTech(u) && (op.Coll == "crew" || op.Coll == "vehicles") {
+		if isTech(u) && (op.Coll == "crew" || op.Coll == "vehicles" || op.Coll == "sched") {
 			fail(w, 403, "Οι τεχνικοί δεν μπορούν να αλλάζουν τα στοιχεία του συνεργείου και των οχημάτων")
 			return
 		}
@@ -1038,7 +1038,7 @@ func hRestore(w http.ResponseWriter, r *http.Request, u Doc) {
 	if db.Counters == nil {
 		db.Counters = map[string]int64{}
 	}
-	for _, c := range []string{"categories", "products", "units", "customers", "orders", "maintenance", "crew", "vehicles", "settings", "users"} {
+	for _, c := range []string{"categories", "products", "units", "customers", "orders", "maintenance", "crew", "vehicles", "sched", "settings", "users"} {
 		if db.Colls[c] == nil {
 			db.Colls[c] = map[string]Doc{}
 		}
@@ -1191,6 +1191,7 @@ func main() {
 	loadDB()
 	migrate()
 	loadSessions()
+	calStart()
 
 	sub, _ := fs.Sub(webFS, "web")
 	{ // ταυτότητα έκδοσης από τα αρχεία της εφαρμογής: οι browsers ανανεώνονται μόνοι τους όταν αλλάξει
@@ -1231,6 +1232,10 @@ func main() {
 	mux.HandleFunc("GET /api/imgdiag", hImgDiag)
 	mux.HandleFunc("POST /api/next", need(2, hNext))
 	mux.HandleFunc("GET /api/ai/status", need(2, hAIStatus))
+	mux.HandleFunc("GET /api/cal/events", need(1, hCalEvents))
+	mux.HandleFunc("GET /api/cal/config", need(3, hCalConfigGet))
+	mux.HandleFunc("POST /api/cal/config", need(3, hCalConfigSave))
+	mux.HandleFunc("POST /api/cal/refresh", need(2, hCalRefresh))
 	mux.HandleFunc("POST /api/ai/config", need(3, hAIConfig))
 	mux.HandleFunc("POST /api/ai/messages", need(2, hAIMessages))
 	mux.HandleFunc("GET /api/ai/chats", need(2, hAIChats))

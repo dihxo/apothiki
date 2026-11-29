@@ -41,30 +41,7 @@ function defWeek(){ const t=today(); return new Date(t+'T00:00:00Z').getUTCDay()
 function weekStart(d){ const dt=new Date(d+'T00:00:00Z'); const wd=(dt.getUTCDay()+6)%7; return addDays(d,-wd); }
 function weekLabel(ws){ const we=addDays(ws,6); const a=new Date(ws+'T00:00:00'), b=new Date(we+'T00:00:00'); const M=GR_MON_S;
   return a.getMonth()===b.getMonth() ? `${a.getDate()}–${b.getDate()} ${M[b.getMonth()]} ${b.getFullYear()}` : `${a.getDate()} ${M[a.getMonth()]} – ${b.getDate()} ${M[b.getMonth()]} ${b.getFullYear()}`; }
-function crewWeekData(ws){
-  const days=[...Array(7)].map((_,i)=>addDays(ws,i)), we=days[6];
-  const people=crewSorted(Object.values(D.crew).filter(c=>!c.inactive));
-  const asg={}, orders={};
-  for(const o of Object.values(D.orders)){ if(!CREW_ST.includes(o.status)) continue;
-    for(const a of o.crew||[]){ const e=a.end||a.start; if(a.start>we||e<ws) continue; (asg[a.cid]=asg[a.cid]||[]).push({a,o}); (orders[o.id]=orders[o.id]||{o,list:[]}).list.push(a); } }
-  return {days, people, asg, orders:sortBy(Object.values(orders),x=>x.o.start+(x.o.startTime||''))};
-}
 const DOW_S=['Κυ','Δε','Τρ','Τε','Πε','Πα','Σα'], DOW_L=['Κυριακή','Δευτέρα','Τρίτη','Τετάρτη','Πέμπτη','Παρασκευή','Σάββατο'];
-function crewSchedule(){
-  const t=today(); const ws=UI.crewWeek||defWeek(); const {days,people,asg}=crewWeekData(ws);
-  const head=days.map(d=>{ const dt=new Date(d+'T00:00:00'); return `<th class="${d===t?'td':''} ${[0,6].includes(dt.getDay())?'we':''}">${DOW_S[dt.getDay()]}<br><b>${dt.getDate()}/${dt.getMonth()+1}</b></th>`; }).join('');
-  let busyN=0;
-  const rows=people.map(c=>{ const mine=asg[c.id]||[];
-    const cells=days.map(d=>{ const here=sortBy(mine.filter(x=>x.a.start<=d&&(x.a.end||x.a.start)>=d),x=>x.a.from||''); const off=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d);
-      if(here.length) busyN++;
-      return `<td class="${d===t?'td':''} ${here.length>1?'clash':''}">${off?`<span class="cchip off" title="${esc(off.note||'Μη διαθέσιμος')}">${esc(off.note||'Άδεια')}</span>`:''}${here.map(x=>`<a class="cchip wk st-${x.o.status}" href="#order-${x.o.id}" title="${esc(x.o.number+' · '+(custName(x.o.customerId)||'')+' · '+(x.a.role||''))}"><b>${esc(x.a.from||'')}${x.a.to?'–'+esc(x.a.to):''}</b><span>${esc(x.o.name||custName(x.o.customerId)||x.o.number)}</span></a>`).join('')}</td>`; }).join('');
-    return `<tr><th class="nm"><div class="pcell">${crewAv(c,26)}<div><a class="lk" href="#" data-act="crew-edit" data-id="${c.id}">${esc(c.name)}</a><div class="xs muted">${esc(c.role||'')}</div></div></div></th>${cells}</tr>`; }).join('');
-  return `<div class="row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap"><button class="btn" data-act="crew-wk" data-v="-7">‹</button><button class="btn" data-act="crew-wk" data-v="0">Αυτή η εβδομάδα</button><button class="btn" data-act="crew-wk" data-v="7">›</button>
-      <b style="margin:0 8px">${weekLabel(ws)}</b><div class="grow"></div><button class="btn keep-m" data-act="crew-wk-print">📄 PDF εβδομάδας</button></div>
-    ${people.length?`<div class="card p0"><div class="cal crewcal"><table><thead><tr><th class="nm">Άτομο</th>${head}</tr></thead><tbody>${rows}</tbody></table></div></div>
-    <div class="small muted" style="margin-top:8px">Κλικ σε δουλειά για άνοιγμα της παραγγελίας. Κόκκινο κελί = το ίδιο άτομο σε δύο δουλειές την ίδια ημέρα.</div>`
-    :'<div class="card empty"><b>Δεν υπάρχουν άτομα</b>Πρόσθεσε πρώτα το προσωπικό σου.</div>'}`;
-}
 ACT['crew-wk']=el=>{ const v=+el.dataset.v; UI.crewWeek = v===0 ? weekStart(today()) : addDays(UI.crewWeek||defWeek(), v); render(); };
 ACT['crew-wk-print']=()=>printCrewWeek(UI.crewWeek||defWeek());
 function printCrewWeek(ws){

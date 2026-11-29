@@ -63,63 +63,73 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 	prodName := func(id string) string { return sv(db.Colls["products"][id], "name") }
 	crewName := func(id string) string { return sv(db.Colls["crew"][id], "name") }
 
+	_ = custName
+	_ = prodName
+	crewRole := func(id string) string { return sv(db.Colls["crew"][id], "role") }
 	jobs := []map[string]any{}
-	for _, o := range db.Colls["orders"] {
-		st := sv(o, "status")
-		if st != "option" && st != "reserved" && st != "started" && st != "stopped" {
+	off := map[string]any{}
+	for id, c := range db.Colls["crew"] {
+		if v, ok := c["off"].([]any); ok {
+			off[id] = append([]any{}, v...)
+		}
+	}
+	// πρόγραμμα από το «Συνεργείο → Πρόγραμμα» (δουλειές ημερολογίου / Αποθήκη / Ρεπό)
+	evs := map[string]calEvent{}
+	for _, e := range calEventsBetween(from, to) {
+		evs[e.ID] = e
+	}
+	type ent struct {
+		cid, d, from, to, note string
+	}
+	byKey := map[string][]ent{}
+	type item struct {
+		key   string
+		order map[string]any
+		e     ent
+	}
+	var items []item
+	for _, s := range db.Colls["sched"] {
+		d, cid := sv(s, "date"), sv(s, "cid")
+		if d < from || d > to || db.Colls["crew"][cid] == nil {
 			continue
 		}
-		list, _ := o["crew"].([]any)
-		if len(list) == 0 {
-			continue
+		list, _ := s["items"].([]any)
+		for _, x := range list {
+			it, _ := x.(map[string]any)
+			e := ent{cid, d, sv(it, "from"), sv(it, "to"), sv(s, "note")}
+			switch sv(it, "t") {
+			case "off":
+				l, _ := off[cid].([]any)
+				off[cid] = append(l, map[string]any{"start": d, "end": d, "note": "Ρεπό"})
+			case "wh":
+				k := "wh_" + d
+				byKey[k] = append(byKey[k], e)
+				items = append(items, item{k, map[string]any{"key": k, "number": "", "title": "🏭 Αποθήκη", "status": "wh", "start": d, "end": d}, e})
+			case "job":
+				id := sv(it, "ev")
+				o := map[string]any{"key": id, "number": "", "title": sv(it, "title"), "venue": sv(it, "loc"), "status": "reserved", "start": d, "end": d}
+				if sv(it, "kind") == "opt" {
+					o["status"] = "option"
+				}
+				if ev, ok := evs[id]; ok {
+					o["title"], o["venue"], o["start"], o["end"], o["startTime"], o["endTime"] = ev.Title, ev.Location, ev.Start, ev.End, ev.StartTime, ev.EndTime
+					o["status"] = map[bool]string{true: "option", false: "reserved"}[ev.Kind == "opt"]
+				}
+				byKey[id] = append(byKey[id], e)
+				items = append(items, item{id, o, e})
+			}
 		}
+	}
+	for _, it := range items {
 		team := []map[string]any{}
-		for _, x := range list {
-			a, _ := x.(map[string]any)
-			team = append(team, map[string]any{"cid": sv(a, "cid"), "name": crewName(sv(a, "cid")), "role": sv(a, "role"),
-				"start": sv(a, "start"), "end": sv(a, "end"), "from": sv(a, "from"), "to": sv(a, "to")})
+		for _, m := range byKey[it.key] {
+			team = append(team, map[string]any{"cid": m.cid, "name": crewName(m.cid), "role": crewRole(m.cid), "start": m.d, "end": m.d, "from": m.from, "to": m.to})
 		}
-		equip := []map[string]any{}
-		if lines, ok := o["lines"].([]any); ok {
-			for _, x := range lines {
-				l, _ := x.(map[string]any)
-				name := prodName(sv(l, "pid"))
-				if name == "" {
-					name = sv(l, "name")
-				}
-				if name == "" {
-					continue
-				}
-				equip = append(equip, map[string]any{"name": name, "qty": l["qty"]})
-			}
-		}
-		ord := map[string]any{"number": sv(o, "number"), "title": sv(o, "name"), "customer": custName(sv(o, "customerId")),
-			"venue": sv(o, "venue"), "status": st, "start": sv(o, "start"), "end": sv(o, "end"),
-			"startTime": sv(o, "startTime"), "endTime": sv(o, "endTime")}
-		for _, x := range list {
-			a, _ := x.(map[string]any)
-			s, e := sv(a, "start"), sv(a, "end")
-			if e == "" {
-				e = s
-			}
-			if e < from || s > to {
-				continue
-			}
-			if st == "stopped" && e < now.Format("2006-01-02") {
-				continue
-			}
-			jobs = append(jobs, map[string]any{"cid": sv(a, "cid"), "role": sv(a, "role"), "start": s, "end": e,
-				"from": sv(a, "from"), "to": sv(a, "to"), "note": sv(a, "note"), "order": ord, "team": team, "equipment": equip})
-		}
+		jobs = append(jobs, map[string]any{"cid": it.e.cid, "role": crewRole(it.e.cid), "start": it.e.d, "end": it.e.d,
+			"from": it.e.from, "to": it.e.to, "note": it.e.note, "order": it.order, "team": team, "equipment": []any{}})
 	}
 	sort.Slice(jobs, func(i, j int) bool {
 		return fmt.Sprint(jobs[i]["start"], jobs[i]["from"]) < fmt.Sprint(jobs[j]["start"], jobs[j]["from"])
 	})
-	off := map[string]any{}
-	for id, c := range db.Colls["crew"] {
-		if v, ok := c["off"]; ok {
-			off[id] = v
-		}
-	}
 	writeJSON(w, 200, map[string]any{"company": sv(comp, "name"), "people": people, "jobs": jobs, "off": off, "today": now.Format("2006-01-02")})
 }

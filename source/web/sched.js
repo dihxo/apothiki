@@ -1,0 +1,126 @@
+/* ================= Πρόγραμμα συνεργείου από το Google ημερολόγιο =================
+   Δουλειές: από τα ημερολόγια (πράσινο = κλεισμένη, πορτοκαλί = προς επιβεβαίωση).
+   Ανά άτομο και ημέρα: δουλειά/ές, Αποθήκη ή Ρεπό (συλλογή «sched», id = cid_ημερομηνία). */
+
+const CAL={ events:[], feeds:0, at:0, loading:false, fetched:0 };
+async function calLoad(force){
+  if(CAL.loading) return; if(!force&&Date.now()-CAL.fetched<180000&&CAL.fetched) return;
+  CAL.loading=true;
+  try{ const r=await api(`/api/cal/events?from=${addDays(today(),-60)}&to=${addDays(today(),240)}`); CAL.events=r.events||[]; CAL.feeds=r.feeds||0; CAL.at=r.at||0; }catch(e){}
+  CAL.loading=false; CAL.fetched=Date.now(); if(route()==='crew'&&UI.crewTab==='schedule'&&!M) render(); }
+function calOn(d){ return sortBy(CAL.events.filter(e=>e.start<=d&&e.end>=d), e=>(e.allDay?'0':'1')+(e.startTime||'')); }
+function calById(id){ return CAL.events.find(e=>e.id===id); }
+function schedId(cid,d){ return cid+'_'+d; }
+function schedOf(cid,d){ return D.sched[schedId(cid,d)]; }
+function evTime(e){ return e.allDay?'':(e.startTime||'')+(e.endTime?'–'+e.endTime:''); }
+
+/* δεδομένα εβδομάδας (και για PDF / εκτύπωση) */
+function crewWeekData(ws){
+  const days=[...Array(7)].map((_,i)=>addDays(ws,i));
+  const people=crewSorted(Object.values(D.crew).filter(c=>!c.inactive)).map(c=>({...c, off:[...(c.off||[])]}));
+  const asg={}, evMap={};
+  for(const d of days) for(const e of calOn(d)) evMap[e.id]=evMap[e.id]||{o:calAsOrder(e), list:[]};
+  for(const c of people) for(const d of days){ const s=schedOf(c.id,d); if(!s) continue;
+    for(const it of s.items||[]){
+      if(it.t==='off'){ c.off.push({start:d, end:d, note:'Ρεπό', repo:true}); continue; }
+      const a={cid:c.id, role:c.role||'', start:d, end:d, from:it.from||'', to:it.to||'', note:s.note||''};
+      if(it.t==='wh'){ (asg[c.id]=asg[c.id]||[]).push({a, o:{id:'wh', name:'🏭 Αποθήκη', status:'wh', start:d, end:d, number:''}}); continue; }
+      const e=calById(it.ev); const o=e?calAsOrder(e):{id:it.ev, name:it.title||'Δουλειά', venue:it.loc||'', status:it.kind==='opt'?'option':'reserved', start:d, end:d, number:''};
+      if(!a.from&&e&&!e.allDay&&e.start===d) { a.from=e.startTime||''; a.to=e.end===d?(e.endTime||''):''; }
+      (asg[c.id]=asg[c.id]||[]).push({a, o}); (evMap[o.id]=evMap[o.id]||{o, list:[]}).list.push(a); } }
+  // ίδιο άτομο σε συνεχόμενες μέρες της ίδιας δουλειάς → μία γραμμή με διάστημα
+  for(const x of Object.values(evMap)){ const by={}; for(const a of sortBy(x.list,a=>a.start)){ const p=by[a.cid]; if(p&&addDays(p.end,1)===a.start&&!a.from&&!p.to){ p.end=a.start; } else if(!p) by[a.cid]={...a}; else { by[a.cid+'_'+a.start]={...a}; } } x.list=Object.values(by); }
+  return {days, people, asg, orders:sortBy(Object.values(evMap),x=>x.o.start+(x.o.startTime||''))};
+}
+function calAsOrder(e){ return {id:e.id, name:e.title, venue:e.location||'', status:e.kind==='opt'?'option':'reserved', start:e.start, end:e.end, startTime:e.allDay?'':e.startTime, endTime:e.allDay?'':e.endTime, number:'', desc:e.desc||''}; }
+
+function schedChip(it, d){ if(it.t==='off') return `<span class="cchip repo">😴 Ρεπό</span>`;
+  const tm=(it.from||'')+(it.to?'–'+it.to:'');
+  if(it.t==='wh') return `<span class="cchip wh">🏭 Αποθήκη${tm?` <small>${esc(tm)}</small>`:''}</span>`;
+  const e=calById(it.ev); const kind=e?e.kind:(it.kind||'ok');
+  return `<span class="cchip cal-${kind}" title="${esc((e&&e.location)||it.loc||'')}">${tm?`<small>${esc(tm)}</small> `:''}${esc((e&&e.title)||it.title||'Δουλειά')}${e?'':' <small>(διαγράφηκε)</small>'}</span>`; }
+
+function crewSchedule(){
+  calLoad();
+  const t=today(); const ws=UI.crewWeek||defWeek(); const days=[...Array(7)].map((_,i)=>addDays(ws,i));
+  const people=crewSorted(Object.values(D.crew).filter(c=>!c.inactive)); const edit=crewCanEdit();
+  const head=days.map(d=>{ const dt=new Date(d+'T00:00:00'); return `<th class="${d===t?'td':''} ${[0,6].includes(dt.getDay())?'we':''}">${DOW_S[dt.getDay()]}<br><b>${dt.getDate()}/${dt.getMonth()+1}</b></th>`; }).join('');
+  const evRow=`<tr class="evrow"><th class="nm"><b>📅 Δουλειές</b><div class="xs muted">από το ημερολόγιο</div></th>${days.map(d=>`<td class="${d===t?'td':''}">${calOn(d).map(e=>`<div class="cchip cal-${e.kind}" title="${esc([e.location,e.desc].filter(Boolean).join(' · '))}">${evTime(e)?`<small>${esc(e.start===d?e.startTime:'')}</small> `:''}${esc(e.title)}</div>`).join('')||'<span class="faint xs">—</span>'}</td>`).join('')}</tr>`;
+  const empty={}; let emptyN=0;
+  const rows=people.map(c=>`<tr><th class="nm"><div class="pcell">${crewAv(c,26)}<div><a class="lk" href="#" data-act="crew-edit" data-id="${c.id}">${esc(c.name)}</a><div class="xs muted">${esc(c.role||'')}</div></div></div></th>${days.map(d=>{
+      const s=schedOf(c.id,d); const leave=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); const items=(s&&s.items)||[];
+      const jobs=items.filter(i=>i.t==='job'); const clash=jobs.length>1&&new Set(jobs.map(j=>j.ev)).size>1;
+      if(!items.length&&!leave){ empty[d]=(empty[d]||0)+1; emptyN++; }
+      return `<td class="schcell ${d===t?'td':''} ${clash?'clash':''} ${edit?'ed':''}" ${edit?`data-act="sch-cell" data-cid="${c.id}" data-d="${d}"`:''}>${leave?`<span class="cchip off" title="${esc(leave.note||'')}">${esc(leave.note||'Άδεια')}</span>`:''}${items.map(it=>schedChip(it,d)).join('')}${s&&s.note?`<div class="xs muted">${esc(s.note)}</div>`:''}${!items.length&&!leave&&edit?'<span class="addhint">+</span>':''}</td>`; }).join('')}</tr>`).join('');
+  const foot=edit&&people.length?`<tr class="emptyrow"><th class="nm xs muted">Χωρίς πρόγραμμα</th>${days.map(d=>`<td>${empty[d]?`<span class="xs" style="color:var(--orange)">⚠ ${empty[d]}</span> <a href="#" class="xs lk" data-act="sch-fill" data-d="${d}" title="Ρεπό σε όσους δεν έχουν πρόγραμμα αυτή τη μέρα">→ ρεπό</a>`:'<span class="xs" style="color:var(--green)">✓</span>'}</td>`).join('')}</tr>`:'';
+  const calInfo=CAL.feeds?`<span class="xs muted">Ημερολόγιο: ${CAL.loading?'ενημέρωση…':CAL.at?'ενημερώθηκε '+new Date(CAL.at).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit'}):''}</span> <button class="btn sm ghost" data-act="cal-refresh" title="Ανανέωση από το Google">↻</button>`
+    :`<span class="xs" style="color:var(--orange)">Δεν έχει συνδεθεί ημερολόγιο.${can('admin')?' <a class="lk" href="#setup-calendar">Σύνδεση →</a>':''}</span>`;
+  return `<div class="row" style="margin-bottom:12px;gap:6px;flex-wrap:wrap"><button class="btn" data-act="crew-wk" data-v="-7">‹</button><button class="btn" data-act="crew-wk" data-v="0">Αυτή η εβδομάδα</button><button class="btn" data-act="crew-wk" data-v="7">›</button>
+      <b style="margin:0 8px">${weekLabel(ws)}</b>${calInfo}<div class="grow"></div><button class="btn keep-m" data-act="crew-wk-print">📄 PDF εβδομάδας</button></div>
+    ${people.length?`<div class="card p0"><div class="cal crewcal"><table><thead><tr><th class="nm">Άτομο</th>${head}</tr></thead><tbody>${evRow}${rows}${foot}</tbody></table></div></div>
+    <div class="small muted schleg" style="margin-top:8px">${edit?'Πάτα ένα κελί για να δώσεις δουλειά, Αποθήκη ή Ρεπό. ':''}<span class="cchip cal-ok">κλεισμένη</span> <span class="cchip cal-opt">προς επιβεβαίωση</span> <span class="cchip wh">🏭 Αποθήκη</span> <span class="cchip repo">😴 Ρεπό</span> · Κόκκινο κελί = δύο διαφορετικές δουλειές την ίδια μέρα.</div>`
+    :'<div class="card empty"><b>Δεν υπάρχουν άτομα</b>Πρόσθεσε πρώτα το προσωπικό σου.</div>'}`;
+}
+ACT['cal-refresh']=async()=>{ CAL.loading=true; render(); try{ await api('/api/cal/refresh',{}); }catch(e){ toast(e.error,true); } CAL.loading=false; await calLoad(true); render(); };
+ACT['sch-fill']=(el,e)=>{ e&&e.preventDefault(); const d=el.dataset.d; const ops=[];
+  for(const c of Object.values(D.crew).filter(c=>!c.inactive)){ const s=schedOf(c.id,d); const leave=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); if((s&&(s.items||[]).length)||leave) continue; ops.push({op:'put', coll:'sched', id:schedId(c.id,d), doc:{cid:c.id, date:d, items:[{t:'off'}], note:''}}); }
+  if(ops.length) commit(ops, `Ρεπό σε ${ops.length} άτομα (${fmtD(d)})`); };
+
+/* ---------- παράθυρο κελιού ---------- */
+ACT['sch-cell']=el=>{ if(!crewCanEdit()) return; const cid=el.dataset.cid, d=el.dataset.d; const c=D.crew[cid]; if(!c) return; calLoad();
+  const s=schedOf(cid,d); const items=deepCopy((s&&s.items)||[]);
+  M={type:'sch', cid, d, items, note:(s&&s.note)||'', span:{}, redraw:drawSch}; drawSch(); };
+function drawSch(){ const m=M, c=D.crew[m.cid], d=m.d; const dt=new Date(d+'T00:00:00'); const evs=calOn(d);
+  const has=t=>m.items.find(i=>i.t===t); const jobOf=id=>m.items.find(i=>i.t==='job'&&i.ev===id);
+  const orphan=m.items.filter(i=>i.t==='job'&&!evs.some(e=>e.id===i.ev));
+  const tm=(it,k)=>`<span class="row" style="gap:4px;flex-wrap:nowrap"><input type="time" data-sch-t="${k}" data-f="from" value="${esc(it.from||'')}"><span class="muted">–</span><input type="time" data-sch-t="${k}" data-f="to" value="${esc(it.to||'')}"></span>`;
+  const evRow=e=>{ const it=jobOf(e.id); const multi=e.start!==e.end;
+    return `<div class="schopt ${it?'on':''} cal-${e.kind}"><label class="row" style="gap:10px;flex-wrap:nowrap;cursor:pointer"><input type="checkbox" data-sch-ev="${e.id}" ${it?'checked':''}><span class="grow"><b>${esc(e.title)}</b><div class="xs muted">${e.kind==='opt'?'🟠 προς επιβεβαίωση':'🟢 κλεισμένη'}${evTime(e)?' · '+esc(evTime(e)):''}${multi?` · ${fmtD(e.start).slice(0,5)}–${fmtD(e.end).slice(0,5)}`:''}${e.location?' · 📍 '+esc(e.location):''}</div></span></label>
+      ${it?`<div class="schsub">${tm(it,'ev:'+e.id)}${multi?`<label class="xs row" style="gap:6px"><input type="checkbox" data-sch-span="${e.id}" ${m.span[e.id]!==false?'checked':''}> και τις υπόλοιπες ημέρες της δουλειάς</label>`:''}</div>`:''}</div>`; };
+  openModal(`<div class="dlg-h"><h2>${esc(c.name)} · ${DOW_L[dt.getDay()]} ${dt.getDate()}/${dt.getMonth()+1}</h2><button class="icon" data-act="modal-close">✕</button></div>
+  <div class="dlg-b">
+    <div class="small b">Δουλειές της ημέρας</div>
+    ${evs.length?evs.map(evRow).join(''):`<div class="xs muted">Δεν υπάρχουν δουλειές στο ημερολόγιο αυτή τη μέρα.</div>`}
+    ${orphan.map(it=>`<div class="schopt on"><label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" checked data-sch-orphan="${esc(it.ev)}"><span><b>${esc(it.title||'Δουλειά')}</b> <span class="xs muted">(δεν υπάρχει πια στο ημερολόγιο)</span></span></label></div>`).join('')}
+    <div class="small b" style="margin-top:6px">Ή</div>
+    <div class="schopt ${has('wh')?'on':''}"><label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" data-sch-k="wh" ${has('wh')?'checked':''}><b>🏭 Αποθήκη</b></label>${has('wh')?`<div class="schsub">${tm(has('wh'),'wh')}</div>`:''}</div>
+    <div class="schopt ${has('off')?'on':''}"><label class="row" style="gap:10px;cursor:pointer"><input type="checkbox" data-sch-k="off" ${has('off')?'checked':''}><b>😴 Ρεπό</b></label></div>
+    <label class="f">Σημείωση (φαίνεται στο πρόγραμμα)<input type="text" data-sch-note value="${esc(m.note)}" placeholder="π.χ. ραντεβού 08:00 στην αποθήκη"></label>
+  </div>
+  <div class="dlg-f"><button class="btn" data-act="sch-clear" style="margin-right:auto">Καθαρισμός</button><button class="btn" data-act="modal-close">Άκυρο</button><button class="btn pri" data-act="sch-save" data-primary>Αποθήκευση</button></div>`); }
+ON_CHANGE.push(el=>{ if(!M||M.type!=='sch') return false; const m=M;
+  if(el.dataset.schEv){ const e=calById(el.dataset.schEv); if(el.checked){ m.items=m.items.filter(i=>i.t!=='off'); m.items.push({t:'job', ev:e.id, title:e.title, kind:e.kind, loc:e.location||'', from:(!e.allDay&&e.start===m.d)?e.startTime:'', to:(!e.allDay&&e.end===m.d)?e.endTime:''}); } else m.items=m.items.filter(i=>!(i.t==='job'&&i.ev===e.id)); drawSch(); return true; }
+  if(el.dataset.schOrphan){ m.items=m.items.filter(i=>!(i.t==='job'&&i.ev===el.dataset.schOrphan)); drawSch(); return true; }
+  if(el.dataset.schK){ const k=el.dataset.schK; if(el.checked){ if(k==='off') m.items=[]; else m.items=m.items.filter(i=>i.t!=='off'); m.items.push({t:k}); } else m.items=m.items.filter(i=>i.t!==k); drawSch(); return true; }
+  if(el.dataset.schSpan){ m.span[el.dataset.schSpan]=el.checked; return true; }
+  if(el.dataset.schT){ const [k,id]=el.dataset.schT.split(':'); const it=k==='wh'?m.items.find(i=>i.t==='wh'):m.items.find(i=>i.t==='job'&&i.ev===id); if(it) it[el.dataset.f]=el.value; return true; }
+  return false; });
+ON_INPUT.push(el=>{ if(M&&M.type==='sch'&&el.hasAttribute('data-sch-note')){ M.note=el.value; return true; } return false; });
+ACT['sch-clear']=()=>{ M.items=[]; M.note=''; drawSch(); };
+ACT['sch-save']=async()=>{ const m=M; const ops=[]; const id=schedId(m.cid,m.d);
+  const doc={cid:m.cid, date:m.d, items:m.items, note:(m.note||'').trim()};
+  ops.push(doc.items.length||doc.note?{op:'put', coll:'sched', id, doc}:{op:'del', coll:'sched', id});
+  // δουλειές πολλών ημερών: ίδια ανάθεση και στις υπόλοιπες μέρες
+  for(const it of m.items.filter(i=>i.t==='job')){ const e=calById(it.ev); if(!e||e.start===e.end||m.span[e.id]===false) continue;
+    for(let d=e.start; d<=e.end; d=addDays(d,1)){ if(d===m.d) continue; const sid=schedId(m.cid,d); const s=deepCopy(D.sched[sid]||{cid:m.cid, date:d, items:[], note:''});
+      if((s.items||[]).some(x=>x.t==='job'&&x.ev===e.id)) continue; s.items=(s.items||[]).filter(x=>x.t!=='off'); s.items.push({t:'job', ev:e.id, title:e.title, kind:e.kind, loc:e.location||'', from:(!e.allDay&&e.start===d)?e.startTime:'', to:(!e.allDay&&e.end===d)?e.endTime:''}); ops.push({op:'put', coll:'sched', id:sid, doc:s}); } }
+  if(await commit(ops, `Πρόγραμμα: ${crewName(m.cid)} ${fmtD(m.d)}`, true)) closeModal(); };
+
+/* ---------- ρυθμίσεις ημερολογίων ---------- */
+const CALCFG={ data:null, edit:null };
+function calSetupBody(){
+  if(!CALCFG.data){ api('/api/cal/config').then(r=>{ CALCFG.data=r; CALCFG.edit=(r.feeds||[]).map((f,i)=>({keep:i+1, url:'', mask:f.url, kind:f.kind, name:f.name})); if(!CALCFG.edit.length) CALCFG.edit=[{url:'',kind:'ok',name:'Κλεισμένες δουλειές'}]; render(); }).catch(e=>toast(e.error,true)); return '<div class="muted">Φόρτωση…</div>'; }
+  const st=CALCFG.data.feeds||[];
+  return `<div class="small muted">Το πρόγραμμα διαβάζει τις δουλειές από το Google ημερολόγιο (μόνο ανάγνωση, κάθε 5 λεπτά) και τις δείχνει στο <a class="lk" href="#crew">Συνεργείο → Πρόγραμμα</a>.</div>
+  <div class="calhow"><b>Πού βρίσκω τη διεύθυνση:</b> Google Calendar (υπολογιστής) → ⚙ Ρυθμίσεις → αριστερά διάλεξε το ημερολόγιο → «Ενσωμάτωση ημερολογίου» → <b>«Μυστική διεύθυνση σε μορφή iCal»</b> → αντιγραφή.<br>Βάλε ξεχωριστό ημερολόγιο για τις <b>κλεισμένες</b> (πράσινες) και για τα <b>options</b> (πορτοκαλί). Δουλειές με «OPTION» ή «?» στον τίτλο βγαίνουν πάντα πορτοκαλί.</div>
+  ${CALCFG.edit.map((f,i)=>{ const s=f.keep?st[f.keep-1]:null; return `<div class="calfeed"><div class="f2"><label class="f">Όνομα<input type="text" data-calf="${i}" data-f="name" value="${esc(f.name||'')}" placeholder="π.χ. Κλεισμένες δουλειές"></label>
+      <label class="f">Είδος<select data-calf="${i}" data-f="kind"><option value="ok" ${f.kind!=='opt'?'selected':''}>🟢 Κλεισμένες (πράσινο)</option><option value="opt" ${f.kind==='opt'?'selected':''}>🟠 Προς επιβεβαίωση (πορτοκαλί)</option></select></label></div>
+      <label class="f">Μυστική διεύθυνση iCal<input type="text" autocomplete="off" data-calf="${i}" data-f="url" value="${esc(f.url||'')}" placeholder="${f.mask?esc(f.mask)+' (κράτα κενό για να μην αλλάξει)':'https://calendar.google.com/calendar/ical/…/basic.ics'}"></label>
+      <div class="row between"><span class="xs ${s&&s.error?'':'muted'}" style="${s&&s.error?'color:var(--red)':''}">${s?(s.error?'⚠ '+esc(s.error):`✓ ${s.count} δουλειές${s.at?' · '+new Date(s.at).toLocaleTimeString('el-GR',{hour:'2-digit',minute:'2-digit'}):''}`):''}</span><button class="btn sm ghost" data-act="calf-del" data-i="${i}">✕ Αφαίρεση</button></div></div>`; }).join('')}
+  <div class="row" style="gap:8px"><button class="btn" data-act="calf-add">+ Ημερολόγιο</button><div class="grow"></div><button class="btn" data-act="calf-refresh">↻ Έλεγχος τώρα</button><button class="btn pri" data-act="calf-save">Αποθήκευση</button></div>`; }
+ON_INPUT.push(el=>{ if(el.dataset.calf!==undefined&&CALCFG.edit){ CALCFG.edit[+el.dataset.calf][el.dataset.f]=el.value; return true; } return false; });
+ON_CHANGE.push(el=>{ if(el.dataset.calf!==undefined&&CALCFG.edit){ CALCFG.edit[+el.dataset.calf][el.dataset.f]=el.value; return true; } return false; });
+ACT['calf-add']=()=>{ CALCFG.edit.push({url:'',kind:'opt',name:'Options'}); render(); };
+ACT['calf-del']=el=>{ CALCFG.edit.splice(+el.dataset.i,1); render(); };
+ACT['calf-save']=async()=>{ try{ await api('/api/cal/config',{feeds:CALCFG.edit.map(f=>({url:(f.url||'').trim(), keep:f.keep||0, kind:f.kind, name:f.name}))}); toast('Αποθηκεύτηκε — ελέγχω τα ημερολόγια…'); setTimeout(async()=>{ CALCFG.data=null; await calLoad(true); render(); }, 4000); }catch(e){ toast(e.error,true); } };
+ACT['calf-refresh']=async()=>{ toast('Έλεγχος…'); try{ await api('/api/cal/refresh',{}); CALCFG.data=null; await calLoad(true); render(); }catch(e){ toast(e.error,true); } };

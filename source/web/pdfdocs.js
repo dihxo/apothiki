@@ -150,16 +150,16 @@ async function pdfCrewWeek(ws){
     head();
     for(const c of people){ const mine=asg[c.id]||[];
       const cells=days.map(d=>{ const here=sortBy(mine.filter(x=>x.a.start<=d&&(x.a.end||x.a.start)>=d),x=>x.a.from||''); const off=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d);
-        const items=[]; if(off) items.push({off:true, t:pdfSafe(off.note||'Άδεια')});
-        for(const x of here){ const t1=`${x.a.from||''}${x.a.to?'–'+x.a.to:''}`; const t2=P.wrap(pdfSafe(x.o.name||custName(x.o.customerId)||x.o.number), dw-4, 7.2); const t3=x.o.venue?P.wrap(pdfSafe(x.o.venue), dw-4, 6.3):[]; items.push({t1,t2,t3}); }
+        const items=[]; if(off) items.push({off:true, repo:!!off.repo, t:pdfSafe(off.note||'Άδεια')});
+        for(const x of here){ const t1=`${x.a.from||''}${x.a.to?'–'+x.a.to:''}`; const t2=P.wrap(pdfSafe((x.o.name||custName(x.o.customerId)||x.o.number||'').replace('🏭 ','')), dw-4, 7.2); const t3=x.o.venue?P.wrap(pdfSafe(x.o.venue), dw-4, 6.3):[]; items.push({t1,t2,t3, wh:x.o.status==='wh', opt:x.o.status==='option'}); }
         return items; });
       const ih=it=>it.off?6:(4+it.t2.length*3+it.t3.length*2.6+1.5);
       const h=Math.max(10, ...cells.map(cs=>cs.reduce((a,it)=>a+ih(it)+1,0)+2));
       if(y+h>P.H-16){ pdfFootersWeek(P); P.addPage(297,210); y=14; head(); }
       P.text(L+1,y+4.5,pdfSafe(c.name),{size:8.6,bold:true,maxW:nmW-2}); P.text(L+1,y+8,pdfSafe(c.role||''),{size:6.8,color:PC.mute,maxW:nmW-2});
       cells.forEach((cs,i)=>{ const x=L+nmW+i*dw; let yy=y+1.2; for(const it of cs){ const hh=ih(it);
-          if(it.off){ P.rect(x+1,yy,dw-2,hh,{fill:'#fee2e2',r:1}); P.text(x+2.2,yy+4.1,it.t,{size:7,bold:true,color:'#991b1b',maxW:dw-4}); }
-          else { P.rect(x+1,yy,dw-2,hh,{fill:PC.sec,r:1}); P.text(x+2.2,yy+3.6,it.t1,{size:7.4,bold:true}); let ty=yy+6.8; it.t2.forEach(t=>{ P.text(x+2.2,ty,t,{size:7.2}); ty+=3; }); it.t3.forEach(t=>{ P.text(x+2.2,ty-0.3,t,{size:6.3,color:PC.mute}); ty+=2.6; }); }
+          if(it.off){ P.rect(x+1,yy,dw-2,hh,{fill:it.repo?'#eef0f3':'#fee2e2',r:1}); P.text(x+2.2,yy+4.1,it.t,{size:7,bold:true,color:it.repo?'#4b5563':'#991b1b',maxW:dw-4}); }
+          else { P.rect(x+1,yy,dw-2,hh,{fill:it.wh?'#e0ecff':(it.opt?'#ffedd5':'#dcfce7'),r:1}); P.text(x+2.2,yy+3.6,it.t1,{size:7.4,bold:true}); let ty=yy+6.8; it.t2.forEach(t=>{ P.text(x+2.2,ty,t,{size:7.2}); ty+=3; }); it.t3.forEach(t=>{ P.text(x+2.2,ty-0.3,t,{size:6.3,color:PC.mute}); ty+=2.6; }); }
           yy+=hh+1; } P.line(x,y,x,y+h,{color:PC.line,lw:0.2}); });
       y+=h; P.line(L,y,R,y,{color:PC.line,lw:0.2}); }
     // εκδηλώσεις

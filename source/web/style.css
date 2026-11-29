@@ -701,3 +701,22 @@ tbody.ogrp tr.gsum .gs b{color:var(--ink);font-size:14.5px}
 .ldays a{text-decoration:none;color:#8a6a00}
 .cdays{display:grid;gap:6px}.cdays input{width:64px;text-align:center;padding:4px 6px}.cdays input.set{background:#fff3c4;border-color:#e8c547;font-weight:700}
 .pdsel{padding:5px 4px;font-size:12px;max-width:120px}.pdsel.set{background:#fff3c4;border-color:#e8c547;font-weight:700}
+
+/* πρόγραμμα από ημερολόγιο */
+.cchip.cal-ok{background:#dcfce7;color:#14532d;border-color:#86efac}
+.cchip.cal-opt{background:#ffedd5;color:#7c2d12;border-color:#fdba74}
+.cchip.wh{background:#e0ecff;color:#1e3a8a;border-color:#a8c3f5}
+.cchip.repo{background:#eef0f3;color:#4b5563;border-color:#d5d9df}
+.crewcal tr.evrow td,.crewcal tr.evrow th{background:#fbfaf6;border-bottom:2px solid #eadfb4;vertical-align:top}
+.crewcal tr.evrow .cchip{display:block;margin:2px 0;white-space:normal;line-height:1.25}
+.crewcal td.schcell.ed{cursor:pointer}.crewcal td.schcell.ed:hover{background:#fffbea}
+.crewcal td.schcell .cchip{display:block;margin:2px 0;white-space:normal;line-height:1.25}
+.crewcal .addhint{color:var(--faint);font-size:16px;opacity:0}.crewcal td.schcell:hover .addhint{opacity:1}
+.crewcal tr.emptyrow td,.crewcal tr.emptyrow th{background:#fafafa}
+.schopt{border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-top:6px}
+.schopt.on{border-color:#e8c547;background:#fffbea}.schopt.on.cal-ok{border-color:#86efac;background:#f0fdf4}.schopt.on.cal-opt{border-color:#fdba74;background:#fff7ed}
+.schopt input[type=checkbox]{width:18px;height:18px;flex:none}
+.schsub{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:8px 0 0 28px}.schsub input[type=time]{width:110px;padding:4px 6px}
+.calhow{background:#f7f8fa;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.55}
+.calfeed{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
+.schleg .cchip{display:inline-block;margin:0 3px;width:auto}

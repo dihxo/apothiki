@@ -100,7 +100,7 @@ function team(off){
     if(d<t&&off===0&&d!==t){ /* περασμένες ημέρες της εβδομάδας: δείχνονται συμπτυγμένες */ }
     const jobs=DATA.jobs.filter(j=>j.start<=d&&j.end>=d);
     const offs=Object.entries(DATA.off||{}).flatMap(([id,l])=>(l||[]).filter(x=>x.start<=d&&(x.end||x.start)>=d).map(x=>({id,x}))).filter(o=>name(o.id));
-    const groups={}; for(const j of jobs){ const k=j.order.number; (groups[k]=groups[k]||{o:j.order,list:[]}).list.push(j); }
+    const groups={}; for(const j of jobs){ const k=j.order.key||j.order.number; (groups[k]=groups[k]||{o:j.order,list:[]}).list.push(j); }
     const gs=Object.values(groups).sort((a,b)=>Math.min(...a.list.map(j=>j.from||'99'))>Math.min(...b.list.map(j=>j.from||'99'))?1:-1);
     if(gs.length||offs.length) any=true;
     html+=`<div class="day${d===t?' today':''}">${d===t?'Σήμερα · ':''}${dd(d)}</div>`;
@@ -135,7 +135,7 @@ function person(id){
     const maps='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.venue||'');
     return `<div class="job${isNow?' now':''}"><div class="tm">${esc(j.from||'')}${j.to?' – '+esc(j.to):''}${multi?`<small>ημέρα ${Math.round((new Date(d)-new Date(j.start))/864e5)+1} από ${Math.round((new Date(j.end)-new Date(j.start))/864e5)+1}</small>`:''}</div>
       <div class="ti">${esc(o.title||o.customer||o.number)}</div>${o.title&&o.customer?`<div class="cu">${esc(o.customer)}</div>`:''}
-      <div class="row">${j.role?`<span class="tag">${esc(j.role)}</span>`:''}${o.status==='option'?'<span class="tag opt">Προς επιβεβαίωση</span>':''}<span class="tag opt">${esc(o.number)}</span></div>
+      <div class="row">${j.role?`<span class="tag">${esc(j.role)}</span>`:''}${o.status==='option'?'<span class="tag opt">Προς επιβεβαίωση</span>':''}${o.number?`<span class="tag opt">${esc(o.number)}</span>`:''}</div>
       ${o.venue?`<a class="venue" href="${maps}" target="_blank" rel="noopener">📍<span><b>${esc(o.venue)}</b>Άνοιγμα στον χάρτη →</span></a>`:''}
       ${j.note?`<div class="note">${esc(j.note)}</div>`:''}
       ${mates.length?`<details><summary>Ομάδα (${mates.length})</summary>${mates.map(m=>`<div class="li">${esc(m.name)}<span>${esc(m.role||'')} ${esc(m.from||'')}–${esc(m.to||'')}</span></div>`).join('')}</details>`:''}
