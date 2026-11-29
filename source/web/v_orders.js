@@ -25,11 +25,10 @@ VIEWS.dashboard = () => {
   ${!prods.length?`<div class="card" style="margin-bottom:16px"><div class="empty"><b>Καλώς ήρθες! Ας στήσουμε την αποθήκη σου.</b>1. Στοιχεία εταιρείας στις Ρυθμίσεις · 2. Κατηγορίες · 3. Προϊόντα (με ποσότητα ή σειριακούς αριθμούς) · 4. Πελάτες · 5. Παραγγελίες
   <div class="row" style="justify-content:center;margin-top:14px"><a class="btn" href="#setup">Ρυθμίσεις</a><a class="btn" href="#categories">Κατηγορίες</a><button class="btn pri" data-act="new-product">+ Πρώτο προϊόν</button></div></div></div>`:''}
   ${late.length?`<div class="banner red">⚠ ${late.length} παραγγελία(ες) έχουν καθυστερήσει να επιστρέψουν: ${late.map(o=>`<a href="#order-${o.id}" style="color:inherit;font-weight:700">${esc(o.number)}</a>`).join(', ')}</div>`:''}
-  <div class="grid g4" style="margin-bottom:16px">
+  <div class="grid g3" style="margin-bottom:16px">
     <div class="card stat click" data-act="go" data-href="#orders"><div class="n">${pickToday.length}</div><div class="l">Για παραλαβή σήμερα</div></div>
     <div class="card stat click" data-act="go" data-href="#orders"><div class="n">${retToday.length+late.length}</div><div class="l">Επιστροφές σήμερα${late.length?` <span class="pill red">${late.length} καθυστ.</span>`:''}</div></div>
     <div class="card stat"><div class="n">${orders.filter(o=>o.status==='started').length}</div><div class="l">Παραγγελίες σε εξέλιξη</div></div>
-    <div class="card stat click pr" data-act="go" data-href="#reports"><div class="n">${money(rev)}</div><div class="l">Έσοδα ${MONTHS[+m0.slice(5)-1]} (καθαρά)</div></div>
   </div>
   <div class="grid g2">
     <div class="card"><h2>Παραλαβές</h2>${pickToday.concat(pickSoon).length?pickToday.map(o=>oRow(o,'<b style="color:var(--orange)">σήμερα</b>')).join('')+pickSoon.map(o=>oRow(o,fmtD(o.start))).join(''):'<div class="muted">Καμία παραλαβή τις επόμενες 7 ημέρες.</div>'}</div>
@@ -63,11 +62,11 @@ VIEWS.orders = () => {
     return `<tr class="click${UI.ordSel.has(o.id)?' sel':''}" data-act="go" data-href="#order-${o.id}">${can('staff')?`<td style="width:34px"><input type="checkbox" data-act="o-sel" data-id="${o.id}" ${UI.ordSel.has(o.id)?'checked':''}></td>`:''}<td class="b">#${esc(String(o.number||'').replace(/^\D+0*/,''))}</td>
     <td>${cn?`<span class="cav" style="background:${avColor(cn)}">${esc(initials(cn))}</span>${esc(cn)}`:'<span class="faint">—</span>'}${o.name?`<div class="xs muted" style="margin-left:32px">${esc(o.name)}</div>`:''}</td>
     <td>${pill(o.status)}</td><td class="${lateS?'late':''}" style="white-space:nowrap">${fmtD(o.start)} ${esc(o.startTime||'')}</td><td class="faint">→</td><td class="${lateE?'late':''}" style="white-space:nowrap">${fmtD(o.end)} ${esc(o.endTime||'')}</td>
-    <td class="num b">${money(tt.total)}</td><td>${o.status==='cancelled'?'':pill(ps,PAY)}</td></tr>`; }).join('');
+    <td class="num b pr">${money(tt.total)}</td></tr>`; }).join('');
   const mrows=pageList.map(o=>{ const tt=orderTotals(o); const cn=custName(o.customerId); const ps=payStatus(o);
     const late=(o.status==='reserved'&&o.start<=t)||(o.status==='started'&&(o.end||o.start)<=t);
     return `<a class="mrow" href="#order-${o.id}"><div class="mrow-m"><div class="mrow-t"><b>${esc(o.number)}</b> ${pill(o.status)}</div><div class="mrow-n">${esc(cn||o.name||'—')}</div><div class="mrow-s ${late?'late':''}">${fmtD(o.start)} → ${fmtD(o.end)}${o.venue?' · '+esc(o.venue):''}</div></div>
-      <div class="mrow-r"><b>${money(tt.total)}</b>${o.status==='cancelled'?'':pill(ps,PAY)}</div></a>`; }).join('');
+      <div class="mrow-r pr"><b>${money(tt.total)}</b></div></a>`; }).join('');
   const ck=(set,k,l,n)=>`<label><input type="checkbox" data-act="of-ck" data-set="${set}" data-v="${k}" ${UI[set].has(k)?'checked':''}> ${l}<span>(${n||0})</span></label>`;
   const tabs=[['all','Όλες'],['upcoming','Επερχόμενες'],['late','Καθυστερημένες'],['short','Με ελλείψεις']];
   return `<div class="ph"><div><h1>Παραγγελίες</h1></div>${can('staff')?`<button class="btn pri" data-act="new-order">Νέα παραγγελία</button>`:''}</div>
@@ -75,15 +74,13 @@ VIEWS.orders = () => {
     ${isM()?`<button class="btn mfilt" data-act="mfilt">${UI.mfilt?'Απόκρυψη φίλτρων ▴':'Φίλτρα & εξαγωγή ▾'}${(UI.ordSt.size||UI.ordPay.size||UI.ordFrom||UI.ordTo)?' •':''}</button>`:''}
     <div class="fpanel${isM()&&!UI.mfilt?' mhide':''}">
       <div class="card"><h4>Κατάσταση</h4><div class="fbody">${ck('ordSt','concept','Πρόχειρο',stCount.concept)}${ck('ordSt','option','Option',stCount.option)}${ck('ordSt','reserved','Κράτηση',stCount.reserved)}${ck('ordSt','started','Παραλήφθηκε',stCount.started)}${ck('ordSt','stopped','Επιστράφηκε',stCount.stopped)}${ck('ordSt','cancelled','Ακυρώθηκε',stCount.cancelled)}</div></div>
-      <div class="card"><h4>Πληρωμή</h4><div class="fbody">${ck('ordPay','due','Οφειλή',payCount.due)}${ck('ordPay','partial','Μερική πληρωμή',payCount.partial)}${ck('ordPay','paid','Εξοφλήθηκε',payCount.paid)}${ck('ordPay','over','Υπερπληρωμή',payCount.over)}</div></div>
       <div class="card"><h4>Περίοδος</h4><div style="padding:12px 14px;display:grid;gap:8px"><label class="f">Από<input type="date" data-bindc="ordFrom" value="${esc(UI.ordFrom)}"></label><label class="f">Έως<input type="date" data-bindc="ordTo" value="${esc(UI.ordTo)}"></label>${UI.ordFrom||UI.ordTo||UI.ordSt.size||UI.ordPay.size?'<button class="btn sm" data-act="of-clear">Καθαρισμός φίλτρων</button>':''}</div></div>
       <button class="btn" data-act="o-csv" style="justify-content:center">⬇ Εξαγωγή</button>
     </div>
     <div>
       <div class="tabs" style="margin-bottom:14px">${tabs.map(([k,l])=>`<button class="${UI.ordTab===k?'on':''}" data-act="tab" data-k="ordTab" data-v="${k}">${l}</button>`).join('')}</div>
-      <div class="metrics"><div class="card"><div class="l">Παραγγελίες</div><div class="n">${list.length}</div></div><div class="card"><div class="l">Τεμάχια</div><div class="n">${items.toLocaleString('el-GR')}</div></div><div class="card pr"><div class="l">Έσοδα</div><div class="n">${money(rev)}</div></div><div class="card pr"><div class="l">Οφειλές</div><div class="n">${money(due)}</div></div></div>
       <div class="card p0"><div class="card-h"><input type="search" class="grow" placeholder="Αναζήτηση αριθμού, πελάτη, χώρου…" data-bind="ordQ" value="${esc(UI.ordQ)}" style="max-width:380px"><div class="row small muted">${list.length?`${(UI.ordPage-1)*per+1}–${Math.min(list.length,UI.ordPage*per)} από ${list.length}`:''}${pages>1?`<button class="btn sm" data-act="o-page" data-v="-1" ${UI.ordPage<=1?'disabled':''}>‹</button><button class="btn sm" data-act="o-page" data-v="1" ${UI.ordPage>=pages?'disabled':''}>›</button>`:''}</div></div>
-      ${list.length&&isM()?`<div class="mlist">${mrows}</div>`:list.length?`${UI.ordSel.size?`<div class="bulkbar"><b>${UI.ordSel.size} επιλεγμένες</b><button class="btn sm" data-act="o-bulk-cancel">Ακύρωση</button>${can('staff')?`<button class="btn sm dangerous" data-act="o-bulk-del">Διαγραφή</button>`:''}<button class="btn sm ghost" data-act="o-sel-clear">Καθαρισμός επιλογής</button></div>`:''}<div class="tw"><table><thead><tr>${can('staff')?`<th><input type="checkbox" data-act="o-sel-all" ${pageList.length&&pageList.every(o=>UI.ordSel.has(o.id))?'checked':''}></th>`:''}<th>#</th><th>Πελάτης</th><th>Κατάσταση</th><th>Από</th><th></th><th>Έως</th><th class="num">Τιμή</th><th>Πληρωμή</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty"><b>Δεν βρέθηκαν παραγγελίες</b></div>`}</div>
+      ${list.length&&isM()?`<div class="mlist">${mrows}</div>`:list.length?`${UI.ordSel.size?`<div class="bulkbar"><b>${UI.ordSel.size} επιλεγμένες</b><button class="btn sm" data-act="o-bulk-cancel">Ακύρωση</button>${can('staff')?`<button class="btn sm dangerous" data-act="o-bulk-del">Διαγραφή</button>`:''}<button class="btn sm ghost" data-act="o-sel-clear">Καθαρισμός επιλογής</button></div>`:''}<div class="tw"><table><thead><tr>${can('staff')?`<th><input type="checkbox" data-act="o-sel-all" ${pageList.length&&pageList.every(o=>UI.ordSel.has(o.id))?'checked':''}></th>`:''}<th>#</th><th>Πελάτης</th><th>Κατάσταση</th><th>Από</th><th></th><th>Έως</th><th class="num pr">Τιμή</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty"><b>Δεν βρέθηκαν παραγγελίες</b></div>`}</div>
     </div>
   </div>`;
 };
@@ -278,10 +275,7 @@ VIEWS.order = id => {
         <button class="sidebtn pr" data-act="doc" data-v="contract">✍️ Συμφωνητικό</button>
         <button class="sidebtn" data-act="doc" data-v="delivery">🚚 Δελτίο αποστολής / packing slip</button></div></div>
       <div class="card sidecard pr"><h4>Τιμολόγια</h4><div class="sb"><button class="sidebtn" data-act="doc" data-v="invoice">🧾 ${d.invoiceNo?'Προτιμολόγιο '+esc(d.invoiceNo):'Νέο προτιμολόγιο'}<span style="margin-left:auto" class="b">${money(tt.total)}</span></button></div></div>
-      <div class="card sidecard pr"><h4>Πληρωμές ${d.status!=='cancelled'?pill(ps,PAY):''}</h4><div class="sb">
-        <div class="sum" style="font-size:13.5px"><div><span class="muted">Πληρώθηκαν</span><span>${money(tt.paid)}</span></div><div><span class="muted">Οφειλή</span><span class="b">${money(tt.due)}</span></div></div>
-        ${(d.payments||[]).map((p,i)=>`<div class="li" style="padding:6px 0"><div><div class="small b">${money(p.amount)}</div><div class="xs muted">${fmtD(p.date)} · ${esc(p.method||'')}${p.note?' · '+esc(p.note):''}</div></div>${can('staff')?`<button class="icon" data-act="o-pay-del" data-i="${i}">✕</button>`:''}</div>`).join('')}
-        ${can('staff')&&d.status!=='cancelled'?'<button class="btn" data-act="o-pay-new" style="justify-content:center">+ Νέα πληρωμή</button>':''}</div></div>
+
       <div class="card sidecard"><h4>Σημειώσεις</h4><div class="sb">
         <label class="f">Στα έγγραφα<textarea data-o="notes" ${ro?'disabled':''}>${esc(d.notes)}</textarea></label>
         <label class="f">Εσωτερικές<textarea data-o="internalNotes" ${ro?'disabled':''}>${esc(d.internalNotes)}</textarea></label>

@@ -44,7 +44,6 @@ function aiTools(kind){
     {name:'product_orders', description:'Σε ποιες παραγγελίες είναι κλεισμένο ένα προϊόν σε ένα διάστημα.',
       input_schema:{type:'object', properties:{product_id:{type:'string'}, from:{type:'string'}, to:{type:'string'}}, required:['product_id','from','to']}},
   ];
-  if(!NOPRICE()) T.push({name:'customers_with_balance', description:'Πελάτες με ανεξόφλητο υπόλοιπο (οφειλή).', input_schema:{type:'object', properties:{}}});
   if(kind==='order') T.push({name:'propose_order', description:'Η τελική πρόταση εξοπλισμού για την παραγγελία. Καλείται μία φορά στο τέλος.',
     input_schema:{type:'object', properties:{
       title:{type:'string'}, venue:{type:'string'}, start:{type:'string', description:'YYYY-MM-DD αν ειπώθηκε'}, end:{type:'string', description:'YYYY-MM-DD αν ειπώθηκε'},
@@ -54,7 +53,7 @@ function aiTools(kind){
   return T;
 }
 function aiOrderBrief(o){ const tt=orderTotals(o); const st=STATUS[o.status]||{};
-  return {number:o.number, title:o.name||'', customer:custName(o.customerId)||'', venue:o.venue||'', start:o.start, end:o.end||o.start, status:st.l||o.status, ...(NOPRICE()?{}:{total:tt.total, due:tt.due})}; }
+  return {number:o.number, title:o.name||'', customer:custName(o.customerId)||'', venue:o.venue||'', start:o.start, end:o.end||o.start, status:st.l||o.status, ...(NOPRICE()?{}:{total:tt.total})}; }
 function aiRunTool(name, x){
   const t=today(); x=x||{};
   if(name==='check_availability'){ const s=x.start||t, e=x.end||s; return (x.product_ids||[]).slice(0,80).map(id=>{ const p=D.products[id]; if(!p) return {id, error:'άγνωστο id'}; const f=freeUnits(id,s,e,UI.aiExclude||null).free; return {id, name:p.name, free:f, stock:stockOf(id)}; }); }
@@ -202,7 +201,7 @@ function aiHistHTML(){ const list=sortBy(AI.chats||[], c=>-c.updated); const d=t
 VIEWS.ai = () => {
   if(!AI.status){ aiLoadStatus().then(()=>{ if(route()==='ai') render(); }); }
   const st=AI.status; const chat=UI.aiChat||[];
-  const ex=['Τι μικρόφωνα έχουμε ελεύθερα την Παρασκευή;','Ποιες παραγγελίες έχουμε αυτή την εβδομάδα;','Ποιος από το συνεργείο δουλεύει το Σάββατο;'].concat(NOPRICE()?[]:['Ποιοι πελάτες μάς χρωστάνε;']);
+  const ex=['Τι μικρόφωνα έχουμε ελεύθερα την Παρασκευή;','Ποιες παραγγελίες έχουμε αυτή την εβδομάδα;','Ποιος από το συνεργείο δουλεύει το Σάββατο;'];
   if(!AI.chats&&!AI.chatsLoading){ AI.chatsLoading=true; aiLoadChats().then(()=>{ AI.chatsLoading=false; if(route()==='ai') render(); }); }
   return `<div class="ph"><div><h1>✨ Βοηθός</h1><p class="sub">Ρώτα ό,τι θέλεις για την αποθήκη, τις παραγγελίες και το συνεργείο</p></div><div class="row" style="gap:8px">${isM()?`<button class="btn" data-act="ai-hist">🕘 Ιστορικό</button>`:''}${chat.length?'<button class="btn" data-act="ai-clear">Νέα συζήτηση</button>':''}</div></div>
   ${aiNotReady(st)}
