@@ -88,8 +88,28 @@ function crewSchedule(){ if(isM()) return crewScheduleM();
 }
 
 /* ---------- κινητό: προβολή ανά ημέρα ---------- */
+let SCHM=(()=>{ try{ return localStorage.getItem('schMode')||'day'; }catch(e){ return 'day'; } })();
+ACT['sch-mode']=el=>{ SCHM=el.dataset.v; try{ localStorage.setItem('schMode',SCHM); }catch(e){} schPopClose(); render(); };
+function schModeSeg(){ return `<div class="seg schseg"><button class="${SCHM==='day'?'on':''}" data-act="sch-mode" data-v="day">Ημέρα</button><button class="${SCHM==='week'?'on':''}" data-act="sch-mode" data-v="week">Εβδομάδα</button></div>`; }
+function shortName(n){ const p=(n||'').replace(/\(.*?\)/g,'').trim().split(/\s+/); return p.length>1?p[0]+' '+p[1][0]+'.':p[0]||''; }
+function miniChip(it){ if(it.t==='off') return '<span class="mc repo">😴</span>'; if(it.t==='wh') return `<span class="mc wh${it.auto?' auto':''}">🏭</span>`; if(it.t==='office') return `<span class="mc office${it.auto?' auto':''}">🏢</span>`;
+  const e=calById(it.ev); const k=e?e.kind:(it.kind||'ok'); return `<span class="mc cal-${k}">${esc((e&&e.title)||it.title||'Δουλειά')}</span>`; }
+function crewWeekM(){
+  const t=today(); const ws=UI.crewWeek||defWeek(); const days=[...Array(7)].map((_,i)=>addDays(ws,i));
+  const people=crewOrdered(ws); const edit=crewCanEdit(); const firstPost=people.find(c=>crewPost(c));
+  const head=days.map(d=>{ const dt=new Date(d+'T00:00:00'); return `<th class="${d===t?'td':''} ${[0,6].includes(dt.getDay())?'we':''}" data-act="sch-goday" data-d="${d}">${DOW_S[dt.getDay()]}<br><b>${dt.getDate()}</b></th>`; }).join('');
+  const evRow=`<tr class="wm-ev"><th>📅</th>${days.map(d=>{ const n=calOn(d); return `<td data-act="sch-goday" data-d="${d}">${n.length?n.map(e=>`<span class="mc cal-${e.kind}">${esc(e.title)}</span>`).join(''):''}</td>`; }).join('')}</tr>`;
+  const rows=people.map(c=>`${c===firstPost?`<tr class="wm-sep"><th colspan="8">🏢 Γραφείο & υποστήριξη</th></tr>`:''}<tr><th class="wm-n">${esc(shortName(c.name))}</th>${days.map(d=>{ const leave=onLeave(c,d); const items=schedItems(c,d);
+    return `<td class="${d===t?'td':''}" ${edit?`data-act="sch-cell" data-cid="${c.id}" data-d="${d}"`:''}>${leave?'<span class="mc off">Άδ.</span>':''}${items.map(miniChip).join('')}</td>`; }).join('')}</tr>`).join('');
+  return `<div class="row" style="margin-bottom:10px;gap:6px;flex-wrap:nowrap"><button class="btn" data-act="crew-wk" data-v="-7">‹</button><b class="grow" style="text-align:center;font-size:14px">${weekLabel(ws)}</b><button class="btn" data-act="crew-wk" data-v="7">›</button></div>
+    ${people.length?`<div class="card p0 wm"><table><thead><tr><th></th>${head}</tr></thead><tbody>${evRow}${rows}</tbody></table></div>
+    <div class="xs muted" style="margin-top:6px">🏭 Αποθήκη · 🏢 Γραφείο · 😴 Ρεπό · πάτα μια μέρα πάνω για να τη δεις ολόκληρη.</div>${freeAddBtn(ws,true)}
+    <div class="row" style="margin-top:10px;gap:6px"><button class="btn grow" data-act="crew-wk" data-v="0">Αυτή η εβδομάδα</button><button class="btn grow keep-m" data-act="crew-wk-print">📄 PDF εβδομάδας</button></div>`
+    :'<div class="card empty"><b>Δεν υπάρχουν άτομα</b></div>'}`;
+}
+ACT['sch-goday']=el=>{ UI.schDay=el.dataset.d; SCHM='day'; try{ localStorage.setItem('schMode','day'); }catch(e){} schPopClose(); render(); };
 function crewScheduleM(){
-  calLoad();
+  calLoad(); if(SCHM==='week') return schModeSeg()+crewWeekM();
   const t=today(); const ws=UI.crewWeek||defWeek(); const days=[...Array(7)].map((_,i)=>addDays(ws,i));
   let d=UI.schDay; if(!days.includes(d)) d=days.includes(t)?t:ws;
   const people=crewOrdered(ws); const edit=crewCanEdit(); const firstPost=people.find(c=>crewPost(c));
@@ -103,7 +123,7 @@ function crewScheduleM(){
       ${crewAv(c,32)}<div class="schm-n">${esc(c.name)}${freeTag(c,ws)}${s&&s.note?`<div class="xs muted">${esc(s.note)}</div>`:''}</div>
       <div class="schm-c">${leave?`<span class="cchip off">${esc(leave.note||'Άδεια')}</span>`:''}${items.map(it=>schedChip(it,d)).join('')}${!items.length&&!leave?`<span class="schm-empty">${edit?'＋ επιλογή':'—'}</span>`:''}</div></div>`; }).join('');
   const calInfo=CAL.feeds?`<button class="btn sm ghost" data-act="cal-refresh" title="Ανανέωση από το Google">↻ ${CAL.loading?'…':''}</button>`:(can('admin')?`<a class="lk xs" href="#setup-calendar">Σύνδεση ημερολογίου →</a>`:'');
-  return `<div class="row" style="margin-bottom:10px;gap:6px;flex-wrap:nowrap"><button class="btn" data-act="crew-wk" data-v="-7">‹</button><b class="grow" style="text-align:center;font-size:14px">${weekLabel(ws)}</b><button class="btn" data-act="crew-wk" data-v="7">›</button></div>
+  return schModeSeg()+`<div class="row" style="margin-bottom:10px;gap:6px;flex-wrap:nowrap"><button class="btn" data-act="crew-wk" data-v="-7">‹</button><b class="grow" style="text-align:center;font-size:14px">${weekLabel(ws)}</b><button class="btn" data-act="crew-wk" data-v="7">›</button></div>
     <div class="schdays">${tabs}</div>
     <div class="card schm-evs"><div class="row" style="justify-content:space-between;margin-bottom:4px"><b class="small">📅 Δουλειές ${DOW_L[new Date(d+'T00:00:00').getDay()]} ${fmtD(d).slice(0,5)}</b>${calInfo}</div>${evs.length?evs.map(evChip).join(''):'<div class="xs muted">Καμία δουλειά στο ημερολόγιο.</div>'}</div>
     ${people.length?`<div class="card p0 schm">${rows}</div>${freeAddBtn(ws,true)}
