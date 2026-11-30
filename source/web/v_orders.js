@@ -759,4 +759,4 @@ ACT['cp-apply']=()=>{ const d=UI.draft; if(!d) return closeModal(); const ch=cpC
     const others=ls.slice(1).reduce((a,l)=>a+num(l.qty),0); if(b>others) ls[0].qty=b-others; else { ls[0].qty=b; d.lines=d.lines.filter(l=>l.pid!==id||l===ls[0]); } }
   closeModal(); dirty(); toast(`Ενημερώθηκε η παραγγελία (${ch.length} ${ch.length===1?'αλλαγή':'αλλαγές'})`); };
 
-ACT['go-sched']=()=>{ UI.crewTab='schedule'; UI.schDay=today(); if(route()==='crew') render(); else location.hash='crew'; };
+ACT['go-sched']=()=>{ UI.crewTab='schedule'; UI.schPerson=null; UI.schDay=today(); if(route()==='crew') render(); else location.hash='crew'; };
