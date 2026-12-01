@@ -204,7 +204,7 @@ ACT['new-mnt-scan']=el=>maintenanceModal(null,{productId:el.dataset.p, unitId:el
 VIEWS.setup = arg => {
   if(arg){ UI.setTab=arg; }
   const tab=UI.setTab; const admin=can('admin');
-  const tabs=(SERVER?[['company','Εταιρεία & έγγραφα'],['users','Χρήστες'],['crewlink','Πρόγραμμα προσωπικού'],['calendar','Ημερολόγιο Google'],['ai','Βοηθός AI'],['network','Δίκτυο & συσκευές'],['backup','Αντίγραφα ασφαλείας'],['log','Ιστορικό ενεργειών'],['me','Ο λογαριασμός μου']]:[['company','Εταιρεία & έγγραφα'],['access','Χρήστες & πρόσβαση'],['backup','Αντίγραφα ασφαλείας'],['log','Ιστορικό ενεργειών']]).filter(([k])=>admin||['network','me','access'].includes(k));
+  const tabs=(SERVER?[['company','Εταιρεία & έγγραφα'],['users','Χρήστες'],['crewlink','Πρόγραμμα προσωπικού'],['calendar','Ημερολόγιο Google'],['ai','Βοηθός AI'],['network','Δίκτυο & συσκευές'],['backup','Αντίγραφα ασφαλείας'],['log','Ιστορικό ενεργειών'],['me','Ο λογαριασμός μου']]:[['company','Εταιρεία & έγγραφα'],['access','Χρήστες & πρόσβαση'],['backup','Αντίγραφα ασφαλείας'],['log','Ιστορικό ενεργειών']]).filter(([k])=>admin||['network','me','access'].includes(k)).filter(([k])=>!(k==='ai'&&BRAND_NOAI));
   const cur=tabs.find(t=>t[0]===tab)?tab:tabs[0][0];
   let body='';
   if(cur==='calendar'){ body=`<div class="card grid" style="gap:14px;max-width:860px"><h2 style="margin:0">📅 Ημερολόγιο Google</h2>${calSetupBody()}</div>`; }

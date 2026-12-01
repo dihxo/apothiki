@@ -1239,7 +1239,7 @@ func main() {
 		if b, err := os.ReadFile(filepath.Join(dataDir, "brand", "name.txt")); err == nil && strings.TrimSpace(string(b)) != "" {
 			name = strings.TrimSpace(string(b))
 		}
-		writeJSON(w, 200, map[string]string{"name": name})
+		writeJSON(w, 200, map[string]any{"name": name, "noai": noAI()})
 	})
 	mux.HandleFunc("POST /api/login", hLogin)
 	mux.HandleFunc("POST /api/logout", hLogout)
@@ -1257,17 +1257,17 @@ func main() {
 	mux.HandleFunc("GET /api/imgfetch", need(2, hImgFetch))
 	mux.HandleFunc("GET /api/imgdiag", hImgDiag)
 	mux.HandleFunc("POST /api/next", need(2, hNext))
-	mux.HandleFunc("GET /api/ai/status", need(2, hAIStatus))
+	mux.HandleFunc("GET /api/ai/status", need(2, aiGate(hAIStatus)))
 	mux.HandleFunc("GET /api/cal/events", need(1, hCalEvents))
 	mux.HandleFunc("GET /api/cal/config", need(3, hCalConfigGet))
 	mux.HandleFunc("POST /api/cal/config", need(3, hCalConfigSave))
 	mux.HandleFunc("POST /api/cal/refresh", need(2, hCalRefresh))
-	mux.HandleFunc("POST /api/ai/config", need(3, hAIConfig))
-	mux.HandleFunc("POST /api/ai/messages", need(2, hAIMessages))
-	mux.HandleFunc("GET /api/ai/chats", need(2, hAIChats))
-	mux.HandleFunc("GET /api/ai/chat", need(2, hAIChatGet))
-	mux.HandleFunc("POST /api/ai/chat/save", need(2, hAIChatSave))
-	mux.HandleFunc("POST /api/ai/chat/del", need(2, hAIChatDel))
+	mux.HandleFunc("POST /api/ai/config", need(3, aiGate(hAIConfig)))
+	mux.HandleFunc("POST /api/ai/messages", need(2, aiGate(hAIMessages)))
+	mux.HandleFunc("GET /api/ai/chats", need(2, aiGate(hAIChats)))
+	mux.HandleFunc("GET /api/ai/chat", need(2, aiGate(hAIChatGet)))
+	mux.HandleFunc("POST /api/ai/chat/save", need(2, aiGate(hAIChatSave)))
+	mux.HandleFunc("POST /api/ai/chat/del", need(2, aiGate(hAIChatDel)))
 	mux.HandleFunc("POST /api/password", need(1, hPassword))
 	mux.HandleFunc("POST /api/users/save", need(3, hUserSave))
 	mux.HandleFunc("POST /api/users/del", need(3, hUserDel))
@@ -1311,4 +1311,17 @@ func main() {
 		go func() { time.Sleep(600 * time.Millisecond); openBrowser(fmt.Sprintf("http://localhost:%d", httpPort)) }()
 	}
 	log.Fatal(http.Serve(ln, mux))
+}
+
+// Βοηθός AI απενεργοποιημένος για την εγκατάσταση (αρχείο <data>/brand/noai)
+func noAI() bool { _, err := os.Stat(filepath.Join(dataDir, "brand", "noai")); return err == nil }
+
+func aiGate(h func(http.ResponseWriter, *http.Request, Doc)) func(http.ResponseWriter, *http.Request, Doc) {
+	return func(w http.ResponseWriter, r *http.Request, u Doc) {
+		if noAI() {
+			writeJSON(w, 403, map[string]string{"error": "Ο βοηθός AI δεν είναι διαθέσιμος σε αυτή την εγκατάσταση."})
+			return
+		}
+		h(w, r, u)
+	}
 }

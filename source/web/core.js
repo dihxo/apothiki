@@ -492,6 +492,6 @@ function drawRangePicker(){
 }
 
 /* όνομα εταιρείας για την εγκατάσταση (από τον server· οι ρυθμίσεις υπερισχύουν) */
-let BRAND_NAME='ΔΙΗΧΟ';
+let BRAND_NAME='ΔΙΗΧΟ', BRAND_NOAI=false;
 function brandName(){ try{ const n=(D&&D.settings&&settings().name)||''; if(n) return n; }catch(e){} return BRAND_NAME; }
-async function loadBrand(){ try{ const r=await fetch('/api/brand'); if(r.ok){ const j=await r.json(); if(j.name) BRAND_NAME=j.name; } }catch(e){} document.title=brandName()+' Αποθήκη'; }
+async function loadBrand(){ try{ const r=await fetch('/api/brand'); if(r.ok){ const j=await r.json(); if(j.name) BRAND_NAME=j.name; BRAND_NOAI=!!j.noai; if(BRAND_NOAI&&UI.me&&typeof render==='function') render(); } }catch(e){} document.title=brandName()+' Αποθήκη'; }

@@ -1,0 +1,9 @@
+/* proAV: χρώματα εταιρείας (μπλε #1068A8) */
+:root{--brand:#1068a8;--brand-d:#0b558c;--brand-ink:#0b4f80;--pri-soft:#e4eff8}
+.btn.pri,.side-new i,.avatar,.seg button.on,.dp-g button.st,.dp-g button.end,.whscan,.bn-scan,.pill.wip,.mchip.on span{color:#fff}
+.btn.pri:hover{background:var(--brand-d);border-color:var(--brand-d)}
+.whscan{box-shadow:0 4px 14px rgba(16,104,168,.3)}
+.crewcal td.schsel,.schm-row.ed:active,.schm-row.schsel{background:#eef5fb}
+.schday.td{border-color:#7fb0d6}.schday.on span,.schday.on i{color:#9fd0f5}
+.brand img{width:auto;max-width:180px;max-height:88px;margin:0 auto}
+.brand-login img{width:auto;max-height:130px;margin:0 auto}

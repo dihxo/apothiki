@@ -19,6 +19,13 @@ mkdir -p "$DATA/brand"
 for f in name.txt brand.css logo.png logo-dark.png icon.png apple-touch-icon.png icon-192.png icon-512.png icon-maskable.png manifest.json; do
   curl -fsSL -o "$DATA/brand/$f.tmp" "$REPO/brands/$SITE/$f?t=$(date +%s)" 2>/dev/null && mv "$DATA/brand/$f.tmp" "$DATA/brand/$f" || rm -f "$DATA/brand/$f.tmp"
 done
+# εικόνες που κατεβαίνουν απευθείας από άλλη διεύθυνση (brands/<όνομα>/fetch.txt: "αρχείο URL" ανά γραμμή)
+if curl -fsSL -o /tmp/apothiki-fetch.txt "$REPO/brands/$SITE/fetch.txt?t=$(date +%s)" 2>/dev/null; then
+  while read -r f u; do [ -n "$f" ] && [ -n "$u" ] && curl -fsSL -o "$DATA/brand/$f" "$u" || true; done < /tmp/apothiki-fetch.txt
+  rm -f /tmp/apothiki-fetch.txt
+fi
+# χωρίς βοηθό AI (brands/<όνομα>/noai)
+if curl -fsS -o /dev/null "$REPO/brands/$SITE/noai?t=$(date +%s)" 2>/dev/null; then touch "$DATA/brand/noai"; fi
 chown -R apothiki:apothiki "$DATA" 2>/dev/null || true
 
 cat > /etc/systemd/system/apothiki-site-$SITE.service <<EOF

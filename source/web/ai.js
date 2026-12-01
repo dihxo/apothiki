@@ -198,7 +198,7 @@ function aiHistHTML(){ const list=sortBy(AI.chats||[], c=>-c.updated); const d=t
   ${AI.chats?(list.length?list.map(c=>`<a href="#" class="aihi${UI.aiChatId===c.id?' on':''}" data-act="ai-open" data-id="${c.id}"><span class="aiht">${c.kind==='order'?'✨ ':''}${esc(c.title||'Συζήτηση')}</span><span class="xs muted">${d(c.updated)}${UI.aiAll&&c.user?' · '+esc(c.user):''}</span><i data-act="ai-chat-del" data-id="${c.id}" title="Διαγραφή">✕</i></a>`).join(''):'<div class="xs muted">Δεν υπάρχουν ακόμα συζητήσεις.</div>'):'<div class="xs muted">Φόρτωση…</div>'}</div>`; }
 
 /* ---------- σελίδα ερωτήσεων ---------- */
-VIEWS.ai = () => {
+VIEWS.ai = () => { if(BRAND_NOAI) return '<div class="card empty"><b>Ο βοηθός AI δεν είναι διαθέσιμος.</b></div>';
   if(!AI.status){ aiLoadStatus().then(()=>{ if(route()==='ai') render(); }); }
   const st=AI.status; const chat=UI.aiChat||[];
   const ex=['Τι μικρόφωνα έχουμε ελεύθερα την Παρασκευή;','Ποιες παραγγελίες έχουμε αυτή την εβδομάδα;','Ποιος από το συνεργείο δουλεύει το Σάββατο;'];

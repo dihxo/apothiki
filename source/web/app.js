@@ -74,7 +74,7 @@ function navHTML(){
   return (can('staff')?`<a class="side-new" data-act="new-order"><i>+</i>Νέα παραγγελία</a>`:'')+
     a('dashboard','home','Αρχική')+
     a('calendar','cal','Ημερολόγιο')+
-    (can('staff')||NOPRICE()?a('ai','spark','Βοηθός'):'')+
+    ((can('staff')||NOPRICE())&&!BRAND_NOAI?a('ai','spark','Βοηθός'):'')+
     a('wh','truck','Λειτουργία αποθήκης','',['wh-'])+'<hr>'+
     a('orders','orders','Παραγγελίες', (pick+late)?`<span class="cnt">${pick+late}</span>`:'', ['order-'])+
     a('customers','users','Πελάτες','',['customer-'])+

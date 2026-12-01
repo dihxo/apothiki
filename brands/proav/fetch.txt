@@ -1,0 +1,7 @@
+logo.png https://proav.gr/wp-content/uploads/2020/07/logoproAV-blue-copyright.png
+logo-dark.png https://proav.gr/wp-content/uploads/2020/07/logoproAV-white-copyright.png
+icon.png https://proav.gr/wp-content/uploads/2020/07/logoproAV-blue-copyright-90x90.png
+apple-touch-icon.png https://proav.gr/wp-content/uploads/2020/07/logoproAV-blue-copyright.png
+icon-192.png https://proav.gr/wp-content/uploads/2020/07/logoproAV-blue-copyright.png
+icon-512.png https://proav.gr/wp-content/uploads/2020/07/logoproAV-blue-copyright.png
+icon-maskable.png https://proav.gr/wp-content/uploads/2020/07/logoproAV-blue-copyright.png
