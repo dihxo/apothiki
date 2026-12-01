@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -37,6 +38,9 @@ import (
 
 //go:embed web
 var webFS embed.FS
+
+var brandFiles = map[string]string{"logo.png": "logo.png", "logo-dark.png": "logo-dark.png", "icon.png": "icon.png", "apple-touch-icon.png": "apple-touch-icon.png",
+	"icon-192.png": "icon-192.png", "icon-512.png": "icon-512.png", "icon-maskable.png": "icon-maskable.png", "manifest.json": "manifest.json", "brand.css": "brand.css"}
 
 const appVersion = "1.0.0"
 
@@ -106,12 +110,16 @@ func loadDB() {
 	}
 	if len(db.Colls["users"]) == 0 {
 		salt := randHex(16)
+		user := strings.TrimSpace(os.Getenv("WH_INIT_USER"))
+		if user == "" {
+			user = "admin"
+		}
 		db.Colls["users"]["u_admin"] = Doc{
-			"id": "u_admin", "username": "admin", "name": "Διαχειριστής", "role": "admin",
+			"id": "u_admin", "username": user, "name": "Διαχειριστής", "role": "admin",
 			"salt": salt, "hash": hashPw("admin", salt), "mustChange": true, "createdAt": now(),
 		}
 		saveDBLocked()
-		log.Println("Δημιουργήθηκε χρήστης admin με κωδικό admin — άλλαξέ τον στην πρώτη σύνδεση.")
+		log.Println("Δημιουργήθηκε χρήστης " + user + " με κωδικό admin — άλλαξέ τον στην πρώτη σύνδεση.")
 	}
 }
 
@@ -1213,7 +1221,25 @@ func main() {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		// ταυτότητα ανά εγκατάσταση: αρχεία στο <data>/brand/ αντικαθιστούν τα ενσωματωμένα
+		if f := brandFiles[strings.TrimPrefix(r.URL.Path, "/")]; f != "" {
+			if b, err := os.ReadFile(filepath.Join(dataDir, "brand", f)); err == nil {
+				http.ServeContent(w, r, f, time.Time{}, bytes.NewReader(b))
+				return
+			}
+			if f == "brand.css" {
+				w.Header().Set("Content-Type", "text/css; charset=utf-8")
+				return
+			}
+		}
 		static.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /api/brand", func(w http.ResponseWriter, r *http.Request) {
+		name := "ΔΙΗΧΟ"
+		if b, err := os.ReadFile(filepath.Join(dataDir, "brand", "name.txt")); err == nil && strings.TrimSpace(string(b)) != "" {
+			name = strings.TrimSpace(string(b))
+		}
+		writeJSON(w, 200, map[string]string{"name": name})
 	})
 	mux.HandleFunc("POST /api/login", hLogin)
 	mux.HandleFunc("POST /api/logout", hLogout)

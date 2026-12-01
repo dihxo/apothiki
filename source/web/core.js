@@ -490,3 +490,8 @@ function drawRangePicker(){
     <div class="dp-foot"><button type="button" class="btn sm ghost" data-dp="today">Σήμερα</button><span class="muted small">${days>0?days+(days===1?' ημέρα':' ημέρες'):''}</span><button type="button" class="btn pri" data-dp="ok">Εντάξει</button></div>
   </div>`;
 }
+
+/* όνομα εταιρείας για την εγκατάσταση (από τον server· οι ρυθμίσεις υπερισχύουν) */
+let BRAND_NAME='ΔΙΗΧΟ';
+function brandName(){ try{ const n=(D&&D.settings&&settings().name)||''; if(n) return n; }catch(e){} return BRAND_NAME; }
+async function loadBrand(){ try{ const r=await fetch('/api/brand'); if(r.ok){ const j=await r.json(); if(j.name) BRAND_NAME=j.name; } }catch(e){} document.title=brandName()+' Αποθήκη'; }

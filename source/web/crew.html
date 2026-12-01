@@ -55,10 +55,11 @@ details[open] summary::after{content:' ▴'}
 .err{background:#fee2e2;color:#991b1b;border-radius:14px;padding:18px;text-align:center;font-weight:600}
 .foot{text-align:center;color:var(--faint);font-size:12px;margin-top:20px}
 </style>
+<link rel="stylesheet" href="brand.css">
 </head>
 <body>
 <div class="wrap">
-  <header><img src="logo.png" alt="ΔΙΗΧΟ"><button class="btn" id="refresh">↻ Ανανέωση</button></header>
+  <header><img src="logo.png" alt=""><button class="btn" id="refresh">↻ Ανανέωση</button></header>
   <div id="app"><div class="empty">Φόρτωση…</div></div>
   <div class="foot" id="foot"></div>
 </div>
@@ -153,5 +154,6 @@ document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) load();
 setInterval(load, 120000);
 load();
 </script>
+<script>fetch("/api/brand").then(r=>r.json()).then(j=>{ if(j.name) document.title="Πρόγραμμα συνεργείου — "+j.name; }).catch(()=>{});</script>
 </body>
 </html>

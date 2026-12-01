@@ -35,7 +35,7 @@ function layout(){
   const me=UI.me;
   $('#root').innerHTML=`
   <aside id="side">
-    <button class="icon side-x" data-act="menu-close" aria-label="Κλείσιμο μενού">✕</button><a class="brand" href="#dashboard"><img src="logo.png" alt="${esc(settings().name||'ΔΙΗΧΟ')}"><small>Διαχείριση αποθήκης</small></a>
+    <button class="icon side-x" data-act="menu-close" aria-label="Κλείσιμο μενού">✕</button><a class="brand" href="#dashboard"><img src="logo.png" alt="${esc(brandName())}"><small>Διαχείριση αποθήκης</small></a>
     <nav id="nav"></nav>
     <div class="side-bottom" id="sideBottom"></div>
     <div class="side-foot"><div class="avatar">${esc((me.name||me.username||'?').slice(0,1).toUpperCase())}</div><div class="who"><b>${esc(me.name||me.username)}</b><span>${esc(ROLES[me.role]||me.role)}</span></div>${SERVER?'<button class="icon" title="Αποσύνδεση" data-act="logout">⎋</button>':''}</div>
@@ -209,7 +209,7 @@ ACT['go']=el=>{ location.hash=el.dataset.href; };
 function renderLogin(msg){
   $('#modal').innerHTML='';
   $('#root').innerHTML=`<div class="login"><form class="card" id="loginForm">
-    <div class="brand-login"><img src="logo.png" alt="ΔΙΗΧΟ"><small>Διαχείριση αποθήκης</small></div>
+    <div class="brand-login"><img src="logo.png" alt="${esc(brandName())}"><small>Διαχείριση αποθήκης</small></div>
     <label class="f">Όνομα χρήστη<input type="text" name="u" autocomplete="username" autofocus></label>
     <label class="f">Κωδικός<input type="password" name="p" autocomplete="current-password"></label>
     ${msg?`<div class="banner red" style="margin:0">${esc(msg)}</div>`:''}
@@ -227,7 +227,7 @@ async function start(){
   if(UI.me.mustChange) setTimeout(()=>passwordModal(true), 300);
 }
 async function boot(){
-  loadLogo(); checkBuild();
+  loadLogo(); checkBuild(); loadBrand();
   if(!SERVER) return bootArtifact();
   try{ UI.me=await api('/api/me'); await start(); }
   catch(e){ if(e.status===401) renderLogin(); else $('#root').innerHTML=`<div class="empty"><b>Δεν υπάρχει σύνδεση με τον server</b>Βεβαιώσου ότι τρέχει το πρόγραμμα της αποθήκης στον υπολογιστή-server.<br><br><button class="btn" onclick="location.reload()">Δοκίμασε ξανά</button></div>`; }
