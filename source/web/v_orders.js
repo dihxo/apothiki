@@ -177,6 +177,7 @@ VIEWS.order = id => {
   const d=getDraft(id);
   if(!d) return `<div class="empty"><b>Η παραγγελία δεν βρέθηκε</b><a href="#orders">← Παραγγελίες</a></div>`;
   const ro=!can('staff') || ['stopped','cancelled'].includes(d.status);
+  UI.priceEdit=UI.priceEdit||{}; const roP = ro && !(d.status==='stopped' && can('staff') && !NOPRICE() && UI.priceEdit[d.id]);
   const tt=orderTotals(d); const sh=shortages(d), shMap={}; sh.forEach(s=>shMap[s.pid]=s);
   const cust=D.customers[d.customerId]; const cn=custName(d.customerId);
   const t=today(); const late=d.status==='started'&&(d.end||d.start)<t;
@@ -185,6 +186,7 @@ VIEWS.order = id => {
     if(d.status==='concept'||d.status==='option') primary=`<button class="btn pri" data-act="o-status" data-v="reserved">Κράτηση</button>`;
     else if(d.status==='reserved') primary=`<button class="btn orange" data-act="o-pickup">⤴ Παραλαβή</button>`;
     else if(d.status==='started') primary=`<button class="btn green" data-act="o-return">⤵ Επιστροφή</button>`;
+    else if(d.status==='stopped'&&!NOPRICE()) primary=UI.priceEdit[d.id]?`<button class="btn pri" data-act="o-price-edit">✓ Τέλος αλλαγών</button>`:`<button class="btn" data-act="o-price-edit" title="Αλλαγή τιμών, εκπτώσεων και ημερών χρέωσης σε παραγγελία που έχει επιστραφεί">✏️ Αλλαγή τιμών</button>`;
     else if(d.status==='cancelled') primary=`<button class="btn" data-act="o-status" data-v="concept">Επαναφορά σε πρόχειρο</button>`;
   }
   const rowsArr=d.lines.map((l,i)=>{
@@ -203,8 +205,8 @@ VIEWS.order = id => {
     return `<tr data-li="${i}"><td><div class="lrow">${!ro&&d.lines.length>1?'<span class="drag" title="Σύρε για αλλαγή σειράς" aria-label="Μετακίνηση">⋮⋮</span>':''}<div class="grow" style="min-width:0">${name}${l.accOf?`<div class="xs acctag">↳ συνοδευτικό${(()=>{ const pl=d.lines.find(x=>x.id===l.accOf); return pl&&D.products[pl.pid]?' του '+esc(D.products[pl.pid].name):''; })()}${l.accManual?' · χειροκίνητη ποσότητα':''}</div>`:''}${sub}${problem}</div></div></td>
       <td>${avail}</td>
       <td>${ro?`<b>${num(l.qty)}</b>`:`<span class="qbox"><button data-act="o-qty" data-i="${i}" data-d="-1">−</button><input type="number" min="0" step="1" value="${esc(l.qty)}" data-ol="${i}" data-f="qty"><button data-act="o-qty" data-i="${i}" data-d="1">+</button></span>`}</td>
-      <td class="pr" style="white-space:nowrap"><select data-ol="${i}" data-f="pdays" ${ro?'disabled':''} class="pdsel${num(l.days)>0&&l.priceType!=='flat'?' set':''}" title="Ημέρες χρέωσης για αυτό το προϊόν">${(()=>{ const cd=chargeDays(d), mx=Math.max(orderDays(d), cd, num(l.days)||0, 1); const cur=l.priceType==='flat'?'flat':String(lineDays(l,d)); let h=''; for(let n=mx;n>=1;n--) h+=`<option value="${n}" ${cur===String(n)?'selected':''}>${n} ${n===1?'ημέρα':'ημέρες'}${n===cd?' ✓':''}</option>`; return h+`<option value="flat" ${cur==='flat'?'selected':''}>περιόδου</option>`; })()}</select> <input type="number" class="price" min="0" step="0.01" value="${esc(l.price)}" data-ol="${i}" data-f="price" ${ro?'disabled':''} title="${l.priceType==='flat'?'Τιμή για όλη την περίοδο':'Τιμή 1ης ημέρας'}">${l.priceType!=='flat'&&lineDays(l,d)>1&&l.tiered?`<div class="xs muted" style="margin-top:3px;text-align:right" title="${TIER_TXT}">κλιμακωτά ${lineDays(l,d)} ημ. = ${Math.round(tierFactor(lineDays(l,d))*100)}% ${ro?'':`<a href="#" data-act="o-line-untier" data-i="${i}" title="Αλλαγή σε σταθερή τιμή επόμενων ημερών">✎</a>`}</div>`:''}${l.priceType!=='flat'&&lineDays(l,d)>1&&!l.tiered?`<div class="xs muted" style="margin-top:3px;text-align:right">επόμενες ${lineDays(l,d)-1} ημ. × <input type="number" min="0" step="0.01" value="${esc(hasExtra(l)?l.extraPrice:'')}" placeholder="${esc(l.price)}" data-ol="${i}" data-f="extraPrice" ${ro?'disabled':''} style="width:70px;padding:2px 5px;font-size:12px;text-align:right" title="Τιμή για κάθε επόμενη ημέρα (κενό = ίδια με την 1η)"> €</div>`:''}</td>
-      <td class="pr"><input type="number" class="pct" min="0" max="100" step="1" value="${esc(l.discount||'')}" placeholder="0%" data-ol="${i}" data-f="discount" ${ro?'disabled':''} title="Έκπτωση γραμμής %"></td>
+      <td class="pr" style="white-space:nowrap"><select data-ol="${i}" data-f="pdays" ${roP?'disabled':''} class="pdsel${num(l.days)>0&&l.priceType!=='flat'?' set':''}" title="Ημέρες χρέωσης για αυτό το προϊόν">${(()=>{ const cd=chargeDays(d), mx=Math.max(orderDays(d), cd, num(l.days)||0, 1); const cur=l.priceType==='flat'?'flat':String(lineDays(l,d)); let h=''; for(let n=mx;n>=1;n--) h+=`<option value="${n}" ${cur===String(n)?'selected':''}>${n} ${n===1?'ημέρα':'ημέρες'}${n===cd?' ✓':''}</option>`; return h+`<option value="flat" ${cur==='flat'?'selected':''}>περιόδου</option>`; })()}</select> <input type="number" class="price" min="0" step="0.01" value="${esc(l.price)}" data-ol="${i}" data-f="price" ${roP?'disabled':''} title="${l.priceType==='flat'?'Τιμή για όλη την περίοδο':'Τιμή 1ης ημέρας'}">${l.priceType!=='flat'&&lineDays(l,d)>1&&l.tiered?`<div class="xs muted" style="margin-top:3px;text-align:right" title="${TIER_TXT}">κλιμακωτά ${lineDays(l,d)} ημ. = ${Math.round(tierFactor(lineDays(l,d))*100)}% ${ro?'':`<a href="#" data-act="o-line-untier" data-i="${i}" title="Αλλαγή σε σταθερή τιμή επόμενων ημερών">✎</a>`}</div>`:''}${l.priceType!=='flat'&&lineDays(l,d)>1&&!l.tiered?`<div class="xs muted" style="margin-top:3px;text-align:right">επόμενες ${lineDays(l,d)-1} ημ. × <input type="number" min="0" step="0.01" value="${esc(hasExtra(l)?l.extraPrice:'')}" placeholder="${esc(l.price)}" data-ol="${i}" data-f="extraPrice" ${ro?'disabled':''} style="width:70px;padding:2px 5px;font-size:12px;text-align:right" title="Τιμή για κάθε επόμενη ημέρα (κενό = ίδια με την 1η)"> €</div>`:''}</td>
+      <td class="pr"><input type="number" class="pct" min="0" max="100" step="1" value="${esc(l.discount||'')}" placeholder="0%" data-ol="${i}" data-f="discount" ${roP?'disabled':''} title="Έκπτωση γραμμής %"></td>
       <td class="num b pr" style="white-space:nowrap">${money(lineTotal(l,lineDays(l,d)))}</td>
       <td class="num">${ro?'':`<button class="icon" data-act="o-line-del" data-i="${i}" title="Αφαίρεση">✕</button>`}</td></tr>`;
   });
@@ -246,7 +248,7 @@ VIEWS.order = id => {
             <div><div class="small muted b" style="margin-bottom:4px">Από</div><div class="row" style="flex-wrap:nowrap"><button type="button" class="dpbtn" data-act="o-dp" data-which="start" ${ro?'disabled':''}>${svg('cal')}${dpLabel(d.start)}</button><input type="time" data-o="startTime" value="${esc(d.startTime)}" ${ro?'disabled':''} style="width:120px;flex:none"></div></div>
             <div><div class="small muted b" style="margin-bottom:4px">Έως</div><div class="row" style="flex-wrap:nowrap"><button type="button" class="dpbtn" data-act="o-dp" data-which="end" ${ro?'disabled':''}>${svg('cal')}${dpLabel(d.end)}</button><input type="time" data-o="endTime" value="${esc(d.endTime)}" ${ro?'disabled':''} style="width:120px;flex:none"></div></div>
             <div class="cdays"><span class="small muted">Ημέρες ημερολογίου: <b>${orderDays(d)}</b></span>
-              <label class="small row" style="gap:6px;flex-wrap:nowrap">Χρέωση <input type="number" min="1" step="1" data-o="chargeDays" value="${num(d.chargeDays)>0?num(d.chargeDays):''}" placeholder="${orderDays(d)}" ${ro?'disabled':''} class="${num(d.chargeDays)>0?'set':''}"> ημέρες${num(d.chargeDays)>0&&!ro?` <a href="#" data-act="o-days-reset" class="xs" title="Όσες λέει το ημερολόγιο">↺ ημερολόγιο</a>`:''}</label>
+              <label class="small row" style="gap:6px;flex-wrap:nowrap">Χρέωση <input type="number" min="1" step="1" data-o="chargeDays" value="${num(d.chargeDays)>0?num(d.chargeDays):''}" placeholder="${orderDays(d)}" ${roP?'disabled':''} class="${num(d.chargeDays)>0?'set':''}"> ημέρες${num(d.chargeDays)>0&&!ro?` <a href="#" data-act="o-days-reset" class="xs" title="Όσες λέει το ημερολόγιο">↺ ημερολόγιο</a>`:''}</label>
               ${num(d.chargeDays)>0?`<div class="xs" style="color:#8a6a00">Χρεώνεις ${chargeDays(d)} ${chargeDays(d)===1?'ημέρα':'ημέρες'} αντί για ${orderDays(d)}</div>`:''}</div>
           </div></div>
       </div>
@@ -259,11 +261,11 @@ VIEWS.order = id => {
         <div class="sum pr" style="padding:12px 16px;border-top:1px solid var(--line);max-width:360px;margin-left:auto">
           ${grp&&groups.length>1?groups.map(g=>`<div><span class="muted">${esc(g.name)}</span><span>${money(g.total)}</span></div>`).join('')+(tt.crewCharge?`<div><span class="muted">Συνεργείο</span><span>${money(tt.crewCharge)}</span></div>`:''):(tt.crewCharge?`<div><span class="muted">Εξοπλισμός</span><span>${money(tt.equip)}</span></div><div><span class="muted">Συνεργείο</span><span>${money(tt.crewCharge)}</span></div>`:'')}
           <div><span class="muted">Υποσύνολο</span><span>${money(tt.sub)}</span></div>
-          <div><span class="muted">Έκπτωση <input type="number" class="pct" min="0" max="100" step="0.01" data-o="discount" value="${esc(d.discount||'')}" placeholder="0" ${ro?'disabled':''} style="padding:3px 6px"> %</span><span>−${money(tt.disc)}</span></div>
+          <div><span class="muted">Έκπτωση <input type="number" class="pct" min="0" max="100" step="0.01" data-o="discount" value="${esc(d.discount||'')}" placeholder="0" ${roP?'disabled':''} style="padding:3px 6px"> %</span><span>−${money(tt.disc)}</span></div>
           <div><span class="muted">Καθαρή αξία</span><span>${money(tt.net)}</span></div>
           <div><span class="muted">ΦΠΑ ${tt.vr}%</span><span>${money(tt.vat)}</span></div>
           <div class="g"><span>Σύνολο</span><span>${money(tt.total)}</span></div>
-          <div><span class="muted">Εγγύηση</span><span><input type="number" class="price" min="0" step="1" data-o="deposit" value="${esc(d.deposit||'')}" placeholder="0" ${ro?'disabled':''} style="padding:3px 6px"> €</span></div>
+          <div><span class="muted">Εγγύηση</span><span><input type="number" class="price" min="0" step="1" data-o="deposit" value="${esc(d.deposit||'')}" placeholder="0" ${roP?'disabled':''} style="padding:3px 6px"> €</span></div>
         </div>
       </div>
       ${crewCard(d,ro)}
@@ -760,3 +762,5 @@ ACT['cp-apply']=()=>{ const d=UI.draft; if(!d) return closeModal(); const ch=cpC
   closeModal(); dirty(); toast(`Ενημερώθηκε η παραγγελία (${ch.length} ${ch.length===1?'αλλαγή':'αλλαγές'})`); };
 
 ACT['go-sched']=()=>{ UI.crewTab='schedule'; UI.schPerson=null; UI.schDay=today(); if(route()==='crew') render(); else location.hash='crew'; };
+
+ACT['o-price-edit']=()=>{ const d=UI.draft; if(!d) return; UI.priceEdit=UI.priceEdit||{}; UI.priceEdit[d.id]=!UI.priceEdit[d.id]; render(); if(UI.priceEdit[d.id]) toast('Μπορείς τώρα να αλλάξεις τιμές, εκπτώσεις και ημέρες χρέωσης.'); };
