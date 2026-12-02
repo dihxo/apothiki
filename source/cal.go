@@ -94,7 +94,7 @@ func calStart() {
 	}()
 }
 
-var calHTTP = &http.Client{Timeout: 25 * time.Second}
+var calHTTP = &http.Client{Timeout: 60 * time.Second}
 
 func calRefresh() {
 	calMu.RLock()
@@ -143,7 +143,11 @@ func calFetch(f calFeed) ([]calEvent, error) {
 	req.Header.Set("User-Agent", "DIHXO-Apothiki/1.0")
 	res, err := calHTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("δεν υπάρχει σύνδεση")
+		msg := err.Error()
+		if i := strings.LastIndex(msg, ": "); i >= 0 {
+			msg = msg[i+2:]
+		}
+		return nil, fmt.Errorf("δεν υπάρχει σύνδεση (%s)", msg)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
