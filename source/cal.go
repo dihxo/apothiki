@@ -23,6 +23,7 @@ type calFeed struct {
 	Kind  string         `json:"kind"`                // ok = κλεισμένες (πράσινο), opt = προς επιβεβαίωση (πορτοκαλί)
 	OkC   []string       `json:"okColors,omitempty"`  // Apps Script: χρώματα γεγονότων για «κλεισμένες»
 	OptC  []string       `json:"optColors,omitempty"` // Apps Script: χρώματα για «προς επιβεβαίωση»
+	OffC  *[]string      `json:"offColors,omitempty"` // Apps Script: χρώματα για ρεπό ατόμων (nil = προεπιλογή «5» Μπανάνα)
 	Name  string         `json:"name"`
 	Error string         `json:"error,omitempty"`
 	Count int            `json:"count"`
@@ -345,7 +346,7 @@ func hCalConfigGet(w http.ResponseWriter, r *http.Request, u Doc) {
 	defer calMu.RUnlock()
 	out := []map[string]any{}
 	for _, f := range calCfg.Feeds {
-		out = append(out, map[string]any{"url": calMask(f.URL), "kind": f.Kind, "name": f.Name, "error": f.Error, "count": f.Count, "at": f.At, "gas": isGAS(f.URL), "okColors": f.OkC, "optColors": f.OptC, "seen": f.Seen})
+		out = append(out, map[string]any{"url": calMask(f.URL), "kind": f.Kind, "name": f.Name, "error": f.Error, "count": f.Count, "at": f.At, "gas": isGAS(f.URL), "okColors": f.OkC, "optColors": f.OptC, "offColors": offColors(f), "seen": f.Seen})
 	}
 	writeJSON(w, 200, map[string]any{"feeds": out, "at": calAt})
 }
@@ -353,12 +354,13 @@ func hCalConfigGet(w http.ResponseWriter, r *http.Request, u Doc) {
 func hCalConfigSave(w http.ResponseWriter, r *http.Request, u Doc) {
 	var in struct {
 		Feeds []struct {
-			URL  string   `json:"url"`
-			Keep int      `json:"keep"` // >=1: κράτα την υπάρχουσα διεύθυνση #keep-1 (το πεδίο έρχεται κρυμμένο)
-			Kind string   `json:"kind"`
-			Name string   `json:"name"`
-			OkC  []string `json:"okColors"`
-			OptC []string `json:"optColors"`
+			URL  string    `json:"url"`
+			Keep int       `json:"keep"` // >=1: κράτα την υπάρχουσα διεύθυνση #keep-1 (το πεδίο έρχεται κρυμμένο)
+			Kind string    `json:"kind"`
+			Name string    `json:"name"`
+			OkC  []string  `json:"okColors"`
+			OptC []string  `json:"optColors"`
+			OffC *[]string `json:"offColors"`
 		} `json:"feeds"`
 	}
 	if err := readJSON(r, &in); err != nil || len(in.Feeds) > 10 {
@@ -385,7 +387,7 @@ func hCalConfigSave(w http.ResponseWriter, r *http.Request, u Doc) {
 		if k != "opt" {
 			k = "ok"
 		}
-		nf = append(nf, calFeed{URL: url, Kind: k, Name: strings.TrimSpace(f.Name), OkC: f.OkC, OptC: f.OptC})
+		nf = append(nf, calFeed{URL: url, Kind: k, Name: strings.TrimSpace(f.Name), OkC: f.OkC, OptC: f.OptC, OffC: f.OffC})
 	}
 	calCfg.Feeds = nf
 	calSaveLocked()
@@ -466,6 +468,8 @@ func parseGAS(b []byte, f calFeed) ([]calEvent, error) {
 			kind = "ok"
 		} else if has(optC, c) {
 			kind = "opt"
+		} else if has(offColors(f), c) {
+			kind = "off"
 		} else {
 			continue
 		}
@@ -497,7 +501,7 @@ func parseGAS(b []byte, f calFeed) ([]calEvent, error) {
 			ev.End = ev.Start
 		}
 		low := strings.ToLower(ev.Title)
-		if strings.Contains(low, "option") || strings.HasPrefix(low, "?") || strings.HasSuffix(low, "?") {
+		if kind != "off" && strings.Contains(low, "option") || strings.HasPrefix(low, "?") || strings.HasSuffix(low, "?") {
 			ev.Kind = "opt"
 		}
 		ev.ID = calID(e.ID + "|" + ev.Start)
@@ -507,4 +511,11 @@ func parseGAS(b []byte, f calFeed) ([]calEvent, error) {
 	gasSeenMap[f.URL] = seen
 	gasSeenMu.Unlock()
 	return out, nil
+}
+
+func offColors(f calFeed) []string {
+	if f.OffC == nil {
+		return []string{"5"}
+	}
+	return *f.OffC
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -78,6 +79,34 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 	for _, e := range calEventsBetween(from, to) {
 		evs[e.ID] = e
 	}
+	// ρεπό από το ημερολόγιο (κίτρινα γεγονότα με το όνομα του ατόμου στον τίτλο)
+	hasSched := func(cid, d string) bool {
+		if s := db.Colls["sched"][cid+"_"+d]; s != nil {
+			if l, _ := s["items"].([]any); len(l) > 0 {
+				return true
+			}
+		}
+		return false
+	}
+	calOff := map[string]bool{}
+	for _, e := range evs {
+		if e.Kind != "off" {
+			continue
+		}
+		cid := offWho(e.Title+" "+e.Desc, db.Colls["crew"])
+		if cid == "" {
+			continue
+		}
+		for t, _ := time.Parse("2006-01-02", e.Start); t.Format("2006-01-02") <= e.End; t = t.AddDate(0, 0, 1) {
+			d := t.Format("2006-01-02")
+			if d < from || d > to || hasSched(cid, d) {
+				continue
+			}
+			calOff[cid+"_"+d] = true
+			l, _ := off[cid].([]any)
+			off[cid] = append(l, map[string]any{"start": d, "end": d, "note": "Ρεπό"})
+		}
+	}
 	type ent struct {
 		cid, d, from, to, note string
 	}
@@ -123,7 +152,7 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 			}
-			if !onLeave {
+			if !onLeave && !calOff[cid+"_"+d] {
 				addPost(post, ent{cid, d, "", "", ""})
 			}
 		}
@@ -170,4 +199,87 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 		return fmt.Sprint(jobs[i]["start"], jobs[i]["from"]) < fmt.Sprint(jobs[j]["start"], jobs[j]["from"])
 	})
 	writeJSON(w, 200, map[string]any{"company": sv(comp, "name"), "people": people, "jobs": jobs, "off": off, "today": now.Format("2006-01-02")})
+}
+
+// offWho: ποιο άτομο του συνεργείου αναφέρει ο τίτλος (επώνυμο +2, όνομα +1)· "" αν δεν βρεθεί ή είναι αμφίσημο
+func offWho(title string, crew map[string]Doc) string {
+	tt := normToks(title)
+	if len(tt) == 0 {
+		return ""
+	}
+	any1 := func(x string) bool {
+		for _, t := range tt {
+			if tokMatch(t, x) {
+				return true
+			}
+		}
+		return false
+	}
+	best, bs, tie := "", 0, false
+	for id, c := range crew {
+		if c["inactive"] == true {
+			continue
+		}
+		name := sv(c, "name")
+		nick := ""
+		if i := strings.Index(name, "("); i >= 0 {
+			if j := strings.Index(name[i:], ")"); j > 0 {
+				nick = name[i+1 : i+j]
+				name = name[:i] + name[i+j+1:]
+			}
+		}
+		parts := normToks(name)
+		if len(parts) == 0 {
+			continue
+		}
+		sc := 0
+		if any1(parts[0]) {
+			sc += 2
+		}
+		for _, f := range append(parts[1:], normToks(nick)...) {
+			if any1(f) {
+				sc++
+				break
+			}
+		}
+		if sc > bs {
+			best, bs, tie = id, sc, false
+		} else if sc > 0 && sc == bs {
+			tie = true
+		}
+	}
+	if bs == 0 || tie {
+		return ""
+	}
+	return best
+}
+
+func normToks(s string) []string {
+	r := strings.NewReplacer("ά", "α", "έ", "ε", "ή", "η", "ί", "ι", "ό", "ο", "ύ", "υ", "ώ", "ω", "ϊ", "ι", "ϋ", "υ", "ΐ", "ι", "ΰ", "υ", "ς", "σ")
+	s = r.Replace(strings.ToLower(s))
+	var out []string
+	for _, t := range strings.FieldsFunc(s, func(c rune) bool {
+		return !((c >= 'a' && c <= 'z') || (c >= 'α' && c <= 'ω') || (c >= '0' && c <= '9'))
+	}) {
+		if len([]rune(t)) >= 3 {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func tokMatch(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ra, rb := []rune(a), []rune(b)
+	i := 0
+	for i < len(ra) && i < len(rb) && ra[i] == rb[i] {
+		i++
+	}
+	m := len(ra)
+	if len(rb) < m {
+		m = len(rb)
+	}
+	return i >= 4 && i >= m-2
 }
