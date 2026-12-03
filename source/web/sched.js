@@ -19,9 +19,10 @@ function onLeave(c,d){ return (c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=
 function postDefault(c,d){ const p=crewPost(c); if(!p) return null; const w=new Date(d+'T00:00:00').getDay(); if(w===0||w===6||onLeave(c,d)) return null; return {t:p, auto:true}; }
 /* ρεπό από το ημερολόγιο (κίτρινα γεγονότα): το όνομα του ατόμου μέσα στον τίτλο */
 function normTok(s){ return (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ς/g,'σ').split(/[^a-zα-ω0-9]+/).filter(t=>t.length>=3); }
-function tokMatch(a,b){ if(a===b) return true; let i=0; while(i<a.length&&i<b.length&&a[i]===b[i]) i++; return i>=4&&i>=Math.min(a.length,b.length)-2; }
+function tokMatch(a,b){ if(a===b) return true; if(Math.abs(a.length-b.length)>2) return false; let i=0; while(i<a.length&&i<b.length&&a[i]===b[i]) i++; return i>=4&&i>=Math.min(a.length,b.length)-2; }
+const NICKS={'θοδωρησ':'θεοδωροσ','θοδωροσ':'θεοδωροσ','θοδωρη':'θεοδωροσ','γιωργοσ':'γεωργιοσ','γιωργη':'γεωργιοσ','γιωργησ':'γεωργιοσ','κωστασ':'κωνσταντινοσ','κωστα':'κωνσταντινοσ','κωστησ':'κωνσταντινοσ','ντινοσ':'κωνσταντινοσ','θυμιοσ':'ευθυμιοσ','θυμιο':'ευθυμιοσ','μακησ':'ευθυμιοσ','μακη':'ευθυμιοσ','μπαμπησ':'χαραλαμποσ','μπαμπη':'χαραλαμποσ','χαρησ':'χαραλαμποσ','χαρη':'χαραλαμποσ','τακησ':'παναγιωτησ','τακη':'παναγιωτησ','πανοσ':'παναγιωτησ','πανο':'παναγιωτησ','μητσοσ':'δημητριοσ','μητσο':'δημητριοσ','ακησ':'κλεανθησ','αλεκα':'αλεξανδρα','αλεξ':'αλεξανδρα','λενα':'ελενη','ρενα':'ειρηνη','αγγελη':'αγγελοσ'};
 function offWho(e){ // → cid ή null (αν δεν βρεθεί ή είναι αμφίσημο)
-  const tt=normTok(e.title+' '+(e.desc||'')); if(!tt.length) return null; let best=null, bs=0, tie=false;
+  const tt0=normTok(e.title+' '+(e.desc||'')); const tt=[...tt0, ...tt0.map(t=>NICKS[t]).filter(Boolean)]; if(!tt.length) return null; let best=null, bs=0, tie=false;
   for(const c of Object.values(D.crew).filter(c=>!c.inactive)){ const raw=(c.name||''); const nick=(raw.match(/\((.*?)\)/)||[])[1]||''; const parts=normTok(raw.replace(/\(.*?\)/g,'')); const sur=parts[0], firsts=[...parts.slice(1), ...normTok(nick)];
     let sc=0; if(sur&&tt.some(t=>tokMatch(t,sur))) sc+=2; if(firsts.some(f=>tt.some(t=>tokMatch(t,f)))) sc+=1;
     if(sc>bs){ bs=sc; best=c.id; tie=false; } else if(sc&&sc===bs) tie=true; }
