@@ -135,6 +135,7 @@ VIEWS.product = id => {
         ${p.kind!=='bundle'&&p.tracking!=='serial'?`<dt>Ποσότητα</dt><dd>${num(p.qty)}</dd>`:''}
         <dt>Θέση</dt><dd>${esc(p.location||'—')}</dd><dt>Προμηθευτής</dt><dd>${esc(p.supplier||'—')}</dd>
         <dt>Αξία αντικατ.</dt><dd>${p.replacement?money(p.replacement):'—'}</dd>
+        ${p.kind!=='bundle'?`<dt>Κατανάλωση</dt><dd>${num(p.power)>0?`${num(p.power)} W μέγ.${num(p.powerAvg)>0?' · '+num(p.powerAvg)+' W μέση':''}${p.phase==='3'?' · τριφασικό':''}`:'—'}</dd>`:''}
         ${usedIn.length?`<dt>Σε bundles</dt><dd>${usedIn.map(b=>`<a href="#product-${b.id}">${esc(b.name)}</a>`).join(', ')}</dd>`:''}
       </dl>${p.notes?`<hr><div class="small" style="white-space:pre-wrap">${esc(p.notes)}</div>`:''}</div>
     </div>
@@ -219,6 +220,9 @@ function drawProductModal(){
       <label class="f pr">Χρέωση<select data-pm="priceType" data-redraw="1"><option value="day" ${p.priceType!=='flat'?'selected':''}>Ανά ημέρα</option><option value="flat" ${p.priceType==='flat'?'selected':''}>Σταθερή (ανά ενοικίαση)</option></select></label>
       ${!isB?`<label class="f pr">Αξία αντικατάστασης €<input type="number" min="0" step="0.01" data-pm="replacement" value="${esc(p.replacement)}"></label>`:''}
     </div>
+    ${!isB?`<div class="f3"><label class="f">⚡ Μέγιστη κατανάλωση (W / τεμάχιο)<input type="number" min="0" step="1" data-pm="power" value="${esc(p.power??'')}" placeholder="π.χ. 125"></label>
+      <label class="f">Μέση κατανάλωση (W, προαιρετικά)<input type="number" min="0" step="1" data-pm="powerAvg" value="${esc(p.powerAvg??'')}" placeholder="${num(p.power)>0?'κενό ≈ '+Math.round(num(p.power)*POWER_AVG)+' W':''}"></label>
+      <label class="f">Σύνδεση ρεύματος<select data-pm="phase"><option value="" ${p.phase!=='3'?'selected':''}>Μονοφασική 230V</option><option value="3" ${p.phase==='3'?'selected':''}>Τριφασική 400V</option></select></label></div>`:''}
     ${p.priceType!=='flat'?`<div class="card pr" style="padding:12px 14px;background:#fafbfc"><div class="small b" style="margin-bottom:8px">Χρέωση επόμενων ημερών</div>
       <div class="f3"><label class="f">Από τη 2η ημέρα και μετά<select data-pm="extraMode" data-redraw="1"><option value="same" ${!p.extraMode||p.extraMode==='same'?'selected':''}>Ίδια τιμή με την 1η</option><option value="amount" ${p.extraMode==='amount'?'selected':''}>Άλλη τιμή (€ / ημέρα)</option><option value="pct" ${p.extraMode==='pct'?'selected':''}>Ποσοστό της 1ης (%)</option><option value="tier" ${p.extraMode==='tier'?'selected':''}>Κλιμακωτή (20% · 15% · 10% · 5%…)</option></select></label>
       ${p.extraMode==='tier'?`<div class="xs muted" style="align-self:end;padding-bottom:10px">${TIER_TXT} της τιμής 1ης ημέρας</div>`:p.extraMode==='amount'||p.extraMode==='pct'?`<label class="f">${p.extraMode==='pct'?'% της τιμής 1ης ημέρας':'€ ανά επόμενη ημέρα'}<input type="number" min="0" step="0.01" data-pm="extraValue" data-redraw-change="1" value="${esc(p.extraValue??'')}" placeholder="${p.extraMode==='pct'?'π.χ. 50':'π.χ. 10'}"></label>`:'<div></div>'}
@@ -262,7 +266,7 @@ ACT['pm-save']=async()=>{
   const doc={kind:p.kind, name:p.name, sku:p.sku, image:p.image||'', imageUrl:p.imageUrl||'', cat:p.cat||'', price:p.price===''||p.price==null?(p.kind==='bundle'?'':0):num(p.price), priceType:p.priceType||'day', extraMode:p.priceType==='flat'?'same':(p.extraMode||'same'), extraValue:(p.extraMode==='amount'||p.extraMode==='pct')&&p.extraValue!==''&&p.extraValue!=null?num(p.extraValue):'', location:p.location||'', notes:p.notes||'', archived:!!p.archived};
   doc.accessories=(p.accessories||[]).filter(a=>a.pid&&a.pid!==p.id&&num(a.qty)>0).map(a=>({pid:a.pid, qty:Math.round(num(a.qty)*100)/100}));
   if(p.kind==='bundle'){ doc.components=p.components.filter(c=>c.pid&&num(c.qty)>0).map(c=>({pid:c.pid,qty:Math.round(num(c.qty))})); if(!doc.components.length) return toast('Το bundle χρειάζεται τουλάχιστον ένα προϊόν.', true); }
-  else { doc.tracking=p.tracking||'bulk'; doc.qty=Math.max(0,Math.round(num(p.qty))); doc.replacement=num(p.replacement)||''; doc.supplier=p.supplier||''; }
+  else { doc.tracking=p.tracking||'bulk'; doc.qty=Math.max(0,Math.round(num(p.qty))); doc.replacement=num(p.replacement)||''; doc.supplier=p.supplier||''; doc.power=num(p.power)>0?Math.round(num(p.power)):''; doc.powerAvg=num(p.powerAvg)>0?Math.round(num(p.powerAvg)):''; doc.phase=p.phase==='3'?'3':''; }
   const id=p.id||uid('pr'); const ops=[{op:'put',coll:'products',id,doc}];
   if(!p.id && doc.tracking==='serial'){ const n=Math.min(500,Math.max(0,Math.round(num(p._units)))); for(let i=0;i<n;i++) ops.push({op:'put',coll:'units',id:uid('un'),doc:{productId:id, code:doc.sku+'-'+String(i+1).padStart(3,'0'), serial:'', status:'active', location:'', notes:''}}); }
   if(await commit(ops, p.id?'Αποθηκεύτηκε το '+doc.name:'Προστέθηκε το '+doc.name)){ closeModal(); if(!p.id && route()!=='products') location.hash='product-'+id; }

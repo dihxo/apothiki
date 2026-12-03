@@ -275,7 +275,8 @@ VIEWS.order = id => {
       <div class="card sidecard"><h4>Έγγραφα</h4><div class="sb">
         <button class="sidebtn pr" data-act="doc" data-v="quote">📄 ${d.quoteNo?'Προσφορά '+esc(d.quoteNo):'Νέα προσφορά'}</button>
         <button class="sidebtn pr" data-act="doc" data-v="contract">✍️ Συμφωνητικό</button>
-        <button class="sidebtn" data-act="doc" data-v="delivery">🚚 Δελτίο αποστολής / packing slip</button></div></div>
+        <button class="sidebtn" data-act="doc" data-v="delivery">🚚 Δελτίο αποστολής / packing slip</button>
+        <button class="sidebtn" data-act="o-power">⚡ Δελτίο ρεύματος</button></div></div>
       <div class="card sidecard pr"><h4>Τιμολόγια</h4><div class="sb"><button class="sidebtn" data-act="doc" data-v="invoice">🧾 ${d.invoiceNo?'Προτιμολόγιο '+esc(d.invoiceNo):'Νέο προτιμολόγιο'}<span style="margin-left:auto" class="b">${money(tt.total)}</span></button></div></div>
 
       <div class="card sidecard"><h4>Σημειώσεις</h4><div class="sb">
@@ -764,3 +765,5 @@ ACT['cp-apply']=()=>{ const d=UI.draft; if(!d) return closeModal(); const ch=cpC
 ACT['go-sched']=()=>{ UI.crewTab='schedule'; UI.schPerson=null; UI.schDay=today(); if(route()==='crew') render(); else location.hash='crew'; };
 
 ACT['o-price-edit']=()=>{ const d=UI.draft; if(!d) return; UI.priceEdit=UI.priceEdit||{}; UI.priceEdit[d.id]=!UI.priceEdit[d.id]; render(); if(UI.priceEdit[d.id]) toast('Μπορείς τώρα να αλλάξεις τιμές, εκπτώσεις και ημέρες χρέωσης.'); };
+
+ACT['o-power']=async()=>{ const d=UI.draft; if(!d) return; if(d._dirty) await saveOrder(); pdfPowerDoc(d); };

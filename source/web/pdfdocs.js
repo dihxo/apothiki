@@ -250,3 +250,70 @@ async function pdfCatalog(list, subtitle){
     pdfFooters(P);
   });
 }
+
+/* ---------- ⚡ δελτίο απαιτήσεων ρεύματος για την παραγγελία ---------- */
+function powerCalc(o){
+  const need=expandLines(o.lines||[]); const items=[], missing=[];
+  for(const [pid,q] of Object.entries(need)){ const p=D.products[pid]; if(!p||q<=0) continue;
+    const w=num(p.power); if(!(w>0)){ missing.push({p,q}); continue; }
+    const avg=num(p.powerAvg)>0?num(p.powerAvg):w*POWER_AVG;
+    items.push({p, q, w, avg, est:!(num(p.powerAvg)>0), three:p.phase==='3', tw:w*q, tavg:avg*q}); }
+  items.sort((a,b)=>b.tw-a.tw);
+  // κατανομή σε φάσεις: τα τριφασικά μοιράζονται ίσα, τα μονοφασικά τεμάχιο-τεμάχιο στη φάση με το μικρότερο φορτίο
+  const ph=[0,1,2].map(i=>({n:'L'+(i+1), w:0, avg:0, units:0, list:{}}));
+  for(const it of items){ if(it.three){ ph.forEach(x=>{ x.w+=it.tw/3; x.avg+=it.tavg/3; x.list[it.p.name]=(x.list[it.p.name]||0)+it.q+'×(3Φ)'; }); continue; }
+    for(let k=0;k<it.q;k++){ const x=ph.reduce((a,b)=>b.w<a.w?b:a); x.w+=it.w; x.avg+=it.avg; x.units++; x.list[it.p.name]=(x.list[it.p.name]||0)+1; } }
+  const tw=items.reduce((s,i)=>s+i.tw,0), tavg=items.reduce((s,i)=>s+i.tavg,0);
+  const A=w=>w/230; const maxPhA=Math.max(...ph.map(x=>A(x.w)));
+  // πρόταση παροχής (με περιθώριο 25%)
+  let rec;
+  if(!items.length) rec='—';
+  else if(!items.some(i=>i.three) && A(tw)*1.25<=16) rec='Αρκεί μονοφασική παροχή 230V / 16A (απλή πρίζα σούκο ή μπλε CEE 16A 3-pin).';
+  else if(!items.some(i=>i.three) && A(tw)*1.25<=32) rec='Μονοφασική παροχή 230V / 32A (μπλε CEE 32A) ή, καλύτερα, τριφασική 3×16A (κόκκινη CEE 16A 5-pin).';
+  else { const r=[16,32,63,125,250].find(x=>maxPhA*1.25<=x)||null;
+    rec=r?`Τριφασική παροχή 400V 3×${r}A (κόκκινη βιομηχανική πρίζα CEE ${r}A 5-pin)${r<=32?' ή ανεξάρτητες γραμμές '+r+'A ανά φάση':''}.`:`Απαιτείται παροχή πάνω από 3×250A — χρειάζεται ηλεκτροπαραγωγό ζεύγος ή ειδική μελέτη.`; }
+  return {items, missing, ph, tw, tavg, maxPhA, rec, A};
+}
+async function pdfPowerDoc(o){
+  const r=powerCalc(o); const c=D.customers[o.customerId]||{}; const cn=c.company||c.name||'';
+  if(!r.items.length&&!r.missing.length) return toast('Η παραγγελία δεν έχει εξοπλισμό.', true);
+  const kw=w=>(w/1000).toLocaleString('el-GR',{maximumFractionDigits:2})+' kW', amp=w=>(w/230).toLocaleString('el-GR',{maximumFractionDigits:1})+' A';
+  await makePDF('Δελτίο ρεύματος '+o.number, `Δελτίο ρεύματος ${o.number}${cn?' '+cn:''}.pdf`.replace(/[\\/:*?"<>|]/g,''), async P=>{
+    const logo=await pdfLogo(); P.addPage(210,297);
+    let y=pdfDocHead(P, logo, 'ΑΠΑΙΤΗΣΕΙΣ ΡΕΥΜΑΤΟΣ', [['Ημερομηνία',fmtD(today())],['Παραγγελία',o.number]]);
+    y=pdfCards(P, y, [
+      {lab:'Εκδήλωση', big:o.name||cn||'—', lines:[o.venue?'Χώρος: '+o.venue:'', {t:`${wdD(o.start)} → ${wdD(o.end)}`, b:true}]},
+      {lab:'Σύνολο εξοπλισμού', big:`${kw(r.tw)} μέγιστη`, lines:[`Μέση κατανάλωση ~ ${kw(r.tavg)}`, {t:`Μέγιστο ρεύμα ανά φάση: ${r.maxPhA.toLocaleString('el-GR',{maximumFractionDigits:1})} A`, b:true}]}
+    ])+7;
+    const sect=t=>{ if(y>P.H-45){ P.addPage(P.W,P.H); y=16; } P.text(14,y+2,UP(t),{size:9,bold:true,color:PC.gold,spacing:1.2}); y+=5; };
+    sect('1. Εξοπλισμός & κατανάλωση');
+    const rows=r.items.map(it=>{ const nl=P.wrap(pdfSafe(it.p.name), 78, 9, true); return {h:nl.length*4.1+3.6, draw:(C,yy)=>{
+      nl.forEach((t,i)=>P.text(C[0].left,yy+4.8+i*4.1,t,{size:9,bold:true})); P.text(C[1].right,yy+4.8,String(it.q),{size:9,align:'right'});
+      P.text(C[2].right,yy+4.8,it.w+' W',{size:8.6,align:'right'}); P.text(C[3].right,yy+4.8,kw(it.tavg)+(it.est?'*':''),{size:8.6,align:'right',color:'#444'});
+      P.text(C[4].right,yy+4.8,kw(it.tw),{size:9,bold:true,align:'right'}); P.text(C[5].center,yy+4.8,it.three?'3Φ 400V':'1Φ 230V',{size:8,align:'center',color:PC.mute}); }}; });
+    rows.push({h:8, draw:(C,yy)=>{ P.text(C[0].left,yy+5.3,'ΣΥΝΟΛΟ',{size:9.4,bold:true}); P.text(C[1].right,yy+5.3,String(r.items.reduce((s,i)=>s+i.q,0)),{size:9.4,bold:true,align:'right'}); P.text(C[3].right,yy+5.3,kw(r.tavg),{size:9.4,bold:true,align:'right'}); P.text(C[4].right,yy+5.3,kw(r.tw),{size:9.4,bold:true,align:'right'}); }});
+    y=pdfTable(P,y,[{t:'Εξοπλισμός',w:0},{t:'Τεμ.',w:13,align:'right'},{t:'W / τεμ.',w:20,align:'right'},{t:'Μέση',w:24,align:'right'},{t:'Μέγιστη',w:24,align:'right'},{t:'Σύνδεση',w:22,align:'center'}],rows,{zebra:true})+3;
+    if(r.items.some(i=>i.est)){ P.text(14,y+2,`* Εκτίμηση μέσης κατανάλωσης στο ${Math.round(POWER_AVG*100)}% της μέγιστης.`,{size:7.4,color:PC.mute}); y+=5; }
+    y+=6; sect('2. Κατανομή φορτίου ανά φάση (τριφασική 400V)');
+    const prow=r.ph.map(x=>({h:8, draw:(C,yy)=>{ P.text(C[0].left,yy+5.3,'Φάση '+x.n,{size:9.4,bold:true}); P.text(C[1].right,yy+5.3,kw(x.avg),{size:9,align:'right'}); P.text(C[2].right,yy+5.3,amp(x.avg),{size:9,bold:true,align:'right'}); P.text(C[3].right,yy+5.3,kw(x.w),{size:9,align:'right'}); P.text(C[4].right,yy+5.3,amp(x.w),{size:9.4,bold:true,align:'right'}); }}));
+    prow.push({h:8, draw:(C,yy)=>{ P.text(C[0].left,yy+5.3,'ΣΥΝΟΛΟ',{size:9.4,bold:true}); P.text(C[1].right,yy+5.3,kw(r.tavg),{size:9.4,bold:true,align:'right'}); P.text(C[3].right,yy+5.3,kw(r.tw),{size:9.4,bold:true,align:'right'}); P.text(C[4].right,yy+5.3,'Max '+r.maxPhA.toLocaleString('el-GR',{maximumFractionDigits:1})+' A / φάση',{size:9,bold:true,align:'right'}); }});
+    y=pdfTable(P,y,[{t:'Φάση',w:0},{t:'Μέση ισχύς',w:30,align:'right'},{t:'Μέσο ρεύμα',w:28,align:'right'},{t:'Μέγιστη ισχύς',w:32,align:'right'},{t:'Μέγιστο ρεύμα',w:40,align:'right'}],prow,{zebra:true})+5;
+    P.text(14,y+2,`Σε μονοφασική παροχή 230V το συνολικό μέγιστο ρεύμα θα ήταν ${amp(r.tw)} (μέσο ${amp(r.tavg)}).`,{size:8,color:'#444'}); y+=9;
+    // πρόταση παροχής
+    if(y>P.H-60){ P.addPage(P.W,P.H); y=16; }
+    const rl=P.wrap(pdfSafe(r.rec), 170, 9.4, true); const bh=rl.length*4.4+12;
+    P.rect(14,y,182,bh,{fill:'#fff8e1',stroke:'#f2c42c',lw:0.5,r:2}); P.text(19,y+6,'ΕΚΤΙΜΗΣΗ ΑΠΑΙΤΟΥΜΕΝΗΣ ΠΑΡΟΧΗΣ ΧΩΡΟΥ',{size:7.6,bold:true,color:'#8a6d00',spacing:0.8});
+    rl.forEach((t,i)=>P.text(19,y+11.5+i*4.4,t,{size:9.4,bold:true,color:'#5c4a00'})); y+=bh+8;
+    if(r.missing.length){ sect('Εξοπλισμός χωρίς στοιχεία κατανάλωσης');
+      y+=P.para(14,y+2,pdfSafe(r.missing.map(m=>`${m.q}× ${m.p.name}`).join(' · ')),182,{size:8.4,color:'#a33'})+2;
+      P.text(14,y+2,'Δεν συμπεριλαμβάνονται στους υπολογισμούς — συμπλήρωσε την κατανάλωση στο προϊόν.',{size:7.4,color:PC.mute}); y+=9; }
+    sect('Οδηγίες για τον ηλεκτρολόγο του χώρου');
+    for(const [b,t] of [['Ρεύμα λειτουργίας και αιχμής:','Στην κανονική λειτουργία η κατανάλωση κυμαίνεται κοντά στη μέση ισχύ. Η μέγιστη αφορά πλήρες φορτίο (π.χ. λευκή οθόνη στο 100%, όλα τα φωτιστικά στο full).'],
+      ['Ρεύματα εκκίνησης:','Τα τροφοδοτικά (SMPS) και οι ενισχυτές έχουν στιγμιαίο ρεύμα εκκίνησης. Συστήνεται ασφάλεια καμπύλης C ή D και διακόπτης διαρροής (RCD) τύπου A/B 30mA.'],
+      ['Γείωση & ουδέτερος:','Απαιτείται άρτια γείωση (PE) και καλός, ενισχυμένος ουδέτερος (N) λόγω μη γραμμικών φορτίων.'],
+      ['Απόσταση παροχής:','Η παροχή να βρίσκεται έως 15–20 μέτρα από τη θέση του εξοπλισμού.'],
+      ['Ήχος & φως σε χωριστές γραμμές:','Όπου είναι δυνατό, ο ήχος να τροφοδοτείται από διαφορετική φάση/γραμμή από τα φωτιστικά, για αποφυγή θορύβου.']]){
+      if(y>P.H-25){ P.addPage(P.W,P.H); y=16; } P.text(16,y+3,'•',{size:9}); P.text(20,y+3,b,{size:8.4,bold:true}); y+=6.6; y+=P.para(20,y,pdfSafe(t),176,{size:8,color:'#444'})+1.6; }
+    pdfFooters(P);
+  });
+}
