@@ -255,6 +255,7 @@ async function pdfCatalog(list, subtitle){
 function powerCalc(o){
   const need=expandLines(o.lines||[]); const items=[], missing=[];
   for(const [pid,q] of Object.entries(need)){ const p=D.products[pid]; if(!p||q<=0) continue;
+    if(p.power===0||p.power==='0') continue; // δεν καταναλώνει
     const w=num(p.power); if(!(w>0)){ missing.push({p,q}); continue; }
     const avg=num(p.powerAvg)>0?num(p.powerAvg):w*POWER_AVG;
     items.push({p, q, w, avg, est:!(num(p.powerAvg)>0), three:p.phase==='3', tw:w*q, tavg:avg*q}); }

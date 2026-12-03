@@ -27,7 +27,7 @@ VIEWS.products = () => {
     <td class="small c-loc">${esc(p.location||'')}</td>
     <td class="num" style="white-space:nowrap"><button class="icon" data-act="qr" data-code="${esc(p.sku)}" data-name="${esc(p.name)}" title="QR">▣</button>${can('staff')?`<button class="icon" data-act="edit-product" data-id="${p.id}" title="Επεξεργασία">✎</button>`:''}</td></tr>`; }).join('');
   return `<div class="ph"><div><h1>Προϊόντα</h1><p class="sub">Εξοπλισμός, bundles και απόθεμα</p></div>
-    <div class="row"><button class="btn" data-act="p-labels" ${UI.prodSel.size?'':'disabled'}>Ετικέτες QR${UI.prodSel.size?` (${UI.prodSel.size})`:''}</button><button class="btn" data-act="p-pdf">Εξαγωγή PDF</button><button class="btn" data-act="p-csv">Εξαγωγή CSV</button>${can('staff')?`<button class="btn" data-act="p-import">Εισαγωγή CSV</button><button class="btn" data-act="new-bundle">+ Bundle</button><button class="btn pri" data-act="new-product">+ Νέο προϊόν</button>`:''}</div></div>
+    <div class="row"><button class="btn" data-act="p-labels" ${UI.prodSel.size?'':'disabled'}>Ετικέτες QR${UI.prodSel.size?` (${UI.prodSel.size})`:''}</button><button class="btn" data-act="p-pdf">Εξαγωγή PDF</button>${can('staff')?'<button class="btn" data-act="p-power">⚡ Καταναλώσεις</button>':''}<button class="btn" data-act="p-csv">Εξαγωγή CSV</button>${can('staff')?`<button class="btn" data-act="p-import">Εισαγωγή CSV</button><button class="btn" data-act="new-bundle">+ Bundle</button><button class="btn pri" data-act="new-product">+ Νέο προϊόν</button>`:''}</div></div>
   <div class="tabs">${[['all','Όλα'],['item','Προϊόντα'],['bundle','Bundles'],['archived','Αρχειοθετημένα']].map(([k,l])=>`<button class="${tab===k?'on':''}" data-act="tab" data-k="prodTab" data-v="${k}">${l}<span class="c">${cnt[k]}</span></button>`).join('')}</div>
   <div class="split-l">
     <div class="card tree" style="padding:10px"><a class="${UI.prodCat==='all'?'on':''}" data-act="tab" data-k="prodCat" data-v="all">Όλες οι κατηγορίες<span>${cnt.all}</span></a>${tree('',0)}${noCat?`<a class="${UI.prodCat==='none'?'on':''}" data-act="tab" data-k="prodCat" data-v="none">Χωρίς κατηγορία<span>${noCat}</span></a>`:''}<div style="padding:8px 9px 2px"><a href="#categories" class="small" style="padding:0;color:var(--pri)">Διαχείριση κατηγοριών →</a></div></div>
@@ -135,7 +135,7 @@ VIEWS.product = id => {
         ${p.kind!=='bundle'&&p.tracking!=='serial'?`<dt>Ποσότητα</dt><dd>${num(p.qty)}</dd>`:''}
         <dt>Θέση</dt><dd>${esc(p.location||'—')}</dd><dt>Προμηθευτής</dt><dd>${esc(p.supplier||'—')}</dd>
         <dt>Αξία αντικατ.</dt><dd>${p.replacement?money(p.replacement):'—'}</dd>
-        ${p.kind!=='bundle'?`<dt>Κατανάλωση</dt><dd>${num(p.power)>0?`${num(p.power)} W μέγ.${num(p.powerAvg)>0?' · '+num(p.powerAvg)+' W μέση':''}${p.phase==='3'?' · τριφασικό':''}`:'—'}</dd>`:''}
+        ${p.kind!=='bundle'?`<dt>Κατανάλωση</dt><dd>${num(p.power)>0?`${num(p.power)} W μέγ.${num(p.powerAvg)>0?' · '+num(p.powerAvg)+' W μέση':''}${p.phase==='3'?' · τριφασικό':''}`:(p.power===0?'δεν καταναλώνει':'—')}</dd>`:''}
         ${usedIn.length?`<dt>Σε bundles</dt><dd>${usedIn.map(b=>`<a href="#product-${b.id}">${esc(b.name)}</a>`).join(', ')}</dd>`:''}
       </dl>${p.notes?`<hr><div class="small" style="white-space:pre-wrap">${esc(p.notes)}</div>`:''}</div>
     </div>
@@ -266,7 +266,7 @@ ACT['pm-save']=async()=>{
   const doc={kind:p.kind, name:p.name, sku:p.sku, image:p.image||'', imageUrl:p.imageUrl||'', cat:p.cat||'', price:p.price===''||p.price==null?(p.kind==='bundle'?'':0):num(p.price), priceType:p.priceType||'day', extraMode:p.priceType==='flat'?'same':(p.extraMode||'same'), extraValue:(p.extraMode==='amount'||p.extraMode==='pct')&&p.extraValue!==''&&p.extraValue!=null?num(p.extraValue):'', location:p.location||'', notes:p.notes||'', archived:!!p.archived};
   doc.accessories=(p.accessories||[]).filter(a=>a.pid&&a.pid!==p.id&&num(a.qty)>0).map(a=>({pid:a.pid, qty:Math.round(num(a.qty)*100)/100}));
   if(p.kind==='bundle'){ doc.components=p.components.filter(c=>c.pid&&num(c.qty)>0).map(c=>({pid:c.pid,qty:Math.round(num(c.qty))})); if(!doc.components.length) return toast('Το bundle χρειάζεται τουλάχιστον ένα προϊόν.', true); }
-  else { doc.tracking=p.tracking||'bulk'; doc.qty=Math.max(0,Math.round(num(p.qty))); doc.replacement=num(p.replacement)||''; doc.supplier=p.supplier||''; doc.power=num(p.power)>0?Math.round(num(p.power)):''; doc.powerAvg=num(p.powerAvg)>0?Math.round(num(p.powerAvg)):''; doc.phase=p.phase==='3'?'3':''; }
+  else { doc.tracking=p.tracking||'bulk'; doc.qty=Math.max(0,Math.round(num(p.qty))); doc.replacement=num(p.replacement)||''; doc.supplier=p.supplier||''; doc.power=p.power===''||p.power==null?'':Math.max(0,Math.round(num(p.power))); doc.powerAvg=num(p.powerAvg)>0?Math.round(num(p.powerAvg)):''; doc.phase=p.phase==='3'?'3':''; }
   const id=p.id||uid('pr'); const ops=[{op:'put',coll:'products',id,doc}];
   if(!p.id && doc.tracking==='serial'){ const n=Math.min(500,Math.max(0,Math.round(num(p._units)))); for(let i=0;i<n;i++) ops.push({op:'put',coll:'units',id:uid('un'),doc:{productId:id, code:doc.sku+'-'+String(i+1).padStart(3,'0'), serial:'', status:'active', location:'', notes:''}}); }
   if(await commit(ops, p.id?'Αποθηκεύτηκε το '+doc.name:'Προστέθηκε το '+doc.name)){ closeModal(); if(!p.id && route()!=='products') location.hash='product-'+id; }
@@ -390,3 +390,84 @@ document.addEventListener('touchend', e=>{ const el=e.target; if(el.dataset&&el.
 ACT['cat-tog']=el=>{ const id=el.dataset.v; const kids=Object.values(D.categories).some(x=>x.parent===id);
   if(kids){ if(UI.catOpen.has(id)) UI.catOpen.delete(id); else UI.catOpen.add(id); }
   UI.prodCat=id; UI.mProdN=60; render(); };
+
+/* ---------- ⚡ μαζική συμπλήρωση κατανάλωσης ρεύματος ---------- */
+// [κανονική έκφραση στο όνομα/κατηγορία, μέγιστα W, μέση W (ή null), '3' για τριφασικό] — τα πιο συγκεκριμένα πρώτα
+const POWER_RULES=[
+  // παθητικά: δεν καταναλώνουν
+  [/καλωδ|\bcable|\bxlr\b|speakon|powercon|προεκτ|πολύπριζ|πολυπριζ|μπαλαντ|\btruss|τρας|base ?plate|\bstands?\b|βάση|τρίποδ|τριποδ|\bclamp|σφιγκτ|γάντζ|\bsafety|συρματ|\bcase\b|flight ?case|βαλίτσ|θήκη|τσάντ|κοντάρ|\bpole\b|πανί|ύφασμα|\bskirt|μοκέτ|\bcarpet|πατάρι|stage ?deck|σκηνή|\bpodium|βάθρ|\bdi ?box|ντι ?μποξ|\bsplitter|\badapter|αντάπτ|\bsm ?5[78]\b|\bbeta ?5[278]|\be ?9\d\d\b|\bmd ?421|\bc ?414\b|\bsandbag|σακί|ιμάντ|\bratchet|αλυσ(ί|ι)δ|σκαλ(α|ί)|τραπέζ|καρέκλ|ζελατίν|\bgel\b|\bshackle|σκοινί|γάφα|\bgaffer|δυναμικό μικρόφωνο/i, 0, 0],
+  // LED wall / εικόνα
+  [/\bp\s?[1-4]\.\d|led ?(wall|panel|cabinet|καμπίν|οθόν)|καμπίνα led|panel led/i, 160, 55],
+  [/video ?processor|novastar|\bvx\s?\d+|\bmctrl|\bsender\b|\bscaler|\bswitcher|\batem\b|roland v-?\d|barco e2|analog ?way/i, 60, 40],
+  [/projector|προβολ(έ|ε)ας|\bepson\b|panasonic pt|\bchristie\b/i, 600, 450],
+  [/\btv\b|τηλεόρασ|\bmonitor\s?\d{2}|οθόνη\s?\d{2}|\b\d{2}\s?("|”|ιντσ|inch)/i, 200, 120],
+  [/\blaptop|λάπτοπ|macbook|υπολογιστ|\bpc\b|mac ?mini/i, 90, 60],
+  [/\bcamera|κάμερα|\bptz\b|camcorder/i, 25, 18],
+  // stage boxes (πριν από τις κονσόλες)
+  [/\bdl\s?\d{2,3}\b|stage ?box|stagebox|stage ?vx|\bs16\b|\bs32\b|sd ?rack|\bdx\d{2,3}\b|\bar\d{4}\b|\brio\d/i, 80, 55],
+  // κονσόλες ήχου
+  [/midas\s?(pro|heritage)|digico\s?(sd7|sd5|quantum ?[57])|yamaha\s?(pm|cl5|rivage)/i, 450, 300],
+  [/\bmidas\b|\bdigico\b|yamaha\s?(cl|ql|tf|dm)|allen.?heath|soundcraft|\bsq-?\d|\bdlive|\bavantis|\bx32\b|\bm32\b|\bwing\b|\bqu-?\d|\bcdm\d|\bmixer|κονσόλα ήχου|μίκτ/i, 200, 140],
+  [/grand ?ma|\bma ?[23]\b|chamsys|avolites|\bhog\s?\d|κονσόλα φωτ/i, 400, 250],
+  [/\bnode\b|dmx ?interface|art-?net|luminex|swisson/i, 20, 12],
+  // ενισχυτές / ηχεία
+  [/lab\.?gruppen|powersoft|crown\s?i?-?tech|d&b\s?(d80|d40|d20|d12|10d|30d)|\bla\s?(12|8|4|2)x?\b|ενισχυτ(ής|ης)(?! κιθάρ| μπάσ)|amplifier|\bamp\b/i, 1500, 500],
+  [/\bsub(woofer)?s?\b|\bsub ?\d|καμπίνα μπάσων|μπάσο/i, 1100, 350],
+  [/line ?array|\bk[123]\b|\bkara\b|\bv\s?series|\bj(8|12)\b|\by10\b|\bvio\b|\bhdl\s?\d0|\bttl\s?\d|\bdcs\b|ενεργό|\bactive\b|powered|\brcf\b|qsc\s?k|db technologies|\b(etx|ekx|zlx)\b|jbl\s?(prx|srx|eon)/i, 700, 220],
+  [/\bwedge|σφήνα|\bm2\b|\bmax2\b|\ble1200/i, 500, 150],
+  [/ασύρμ|wireless|\bulxd|\bqlxd|\bslx|\bew\s?\d00|axient|\bad4|\bin-?ear|\bpsm\s?\d|\biem\b/i, 25, 15],
+  [/intercom|clear-?com|riedel|green-?go|altair/i, 40, 25],
+  [/\bplayer|\bcd\b|tascam|\bdenon\b|\bcdj|\bxdj|\bdjm|recorder|\binterface\b|κάρτα ήχου|\bdante\b/i, 40, 25],
+  // backline
+  [/κλίμπορ|κλιμπορ|keyboard|πλήκτρα|\bnord\b|stage piano|πιάνο|synth/i, 60, 40],
+  [/ενισχυτ(ής|ης) (κιθάρ|μπάσ)|guitar amp|bass amp|ampeg|marshall|fender|orange|\bvox\b|roland jc|κεφαλή/i, 300, 120],
+  [/\bdrums?\b|ντραμ|τύμπαν/i, 0, 0],
+  // φωτισμός
+  [/spiider|\bbmfl|mega ?pointe|robin\s?(600|800|1200)|\bt1[12]?\b|\bt2\b|mac\s?(viper|aura|encore|ultra)|sharpy|mythos|scenius|alpha\s?(beam|spot|wash)/i, 900, 600],
+  [/κινητ(ή|η) κεφαλ|moving ?head|\bwash\b|\bbeam\b|\bspot\b|ledbeam|esprite|\bpointe|\bforte\b|\bldx|led ?wash/i, 450, 300],
+  [/\bpar\s?(64|56|36)\b|par ?can|blinder|mole ?fay|\b[48]-?lite/i, 1000, 700],
+  [/fresnel|\bprofile|\bleko|source ?four|\bs4\b|ellipsoidal|follow ?spot|seguidor/i, 750, 600],
+  [/strobe|στρόμπο|\batomic|\bjdc|x4 ?bar|sunstrip/i, 1200, 300],
+  [/led ?par|par ?led|uplight|batten|led ?bar|pixel ?bar|\btubes?\b|astera|\btitan\b|\bhelios\b|\bax[13]\b|pixelline/i, 180, 90],
+  [/hazer|\bfog\b|smoke|καπνο|ομίχλη|look solutions|\bunique\b|\bmdg\b|antari/i, 1500, 600],
+  [/dimmer|ντίμερ/i, 3000, 2000, '3'],
+  [/laser|λέιζερ/i, 300, 200],
+  [/\bmotor\b|μοτέρ|chain ?hoist|βίντσ|ανυψωτ/i, 1000, 300, '3'],
+];
+function powerGuess(p){ const t=(p.name||'')+' '+catPath(p.cat||'');
+  for(const [re,w,avg,ph] of POWER_RULES) if(re.test(t)) return {w, avg:avg==null?'':avg, phase:ph||'', src:'κανόνας'}; return null; }
+ACT['p-power']=()=>{ const list=sortBy(Object.values(D.products).filter(p=>!p.archived&&p.kind!=='bundle'), p=>catPath(p.cat||'')+' '+p.name);
+  M={type:'power', rows:list.map(p=>{ const has=p.power!==''&&p.power!=null; const g=has?null:powerGuess(p);
+    return {id:p.id, name:p.name, cat:catPath(p.cat||''), w:has?p.power:(g?g.w:''), avg:has?(p.powerAvg??''):(g?g.avg:''), phase:has?(p.phase||''):(g?g.phase:''), src:has?'υπάρχει':(g?'κανόνας':''), keep:has}; }), onlyNew:true};
+  drawPower(); };
+function drawPower(){ const rows=M.rows.filter(r=>!M.onlyNew||!r.keep); const nNew=M.rows.filter(r=>!r.keep).length, nGuess=M.rows.filter(r=>!r.keep&&r.w!=='').length, nEmpty=M.rows.filter(r=>!r.keep&&r.w==='').length;
+  openModal(`<div class="mh"><h3>⚡ Καταναλώσεις ρεύματος</h3><button class="x" data-act="close">×</button></div><div class="mb">
+    <div class="small muted" style="margin-bottom:8px">Προτεινόμενες τιμές για ${nNew} προϊόντα χωρίς κατανάλωση: <b>${nGuess}</b> από τυπικές τιμές κατασκευαστών, <b>${nEmpty}</b> χωρίς πρόταση. Έλεγξε και διόρθωσε ό,τι χρειάζεται. <b>0</b> = δεν καταναλώνει (καλώδια, βάσεις, truss…). Κενό = άγνωστο.</div>
+    <div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap"><label class="row" style="gap:6px"><input type="checkbox" data-act="pw-only" ${M.onlyNew?'checked':''}> Μόνο όσα δεν έχουν τιμή</label>
+      ${nEmpty&&!BRAND_NOAI?`<button class="btn sm" data-act="pw-ai" ${M.aiBusy?'disabled':''}>✨ ${M.aiBusy?'Ο βοηθός ψάχνει…':`Συμπλήρωση των ${nEmpty} κενών με τον βοηθό`}</button>`:''}</div>
+    <div class="tw" style="max-height:58vh;overflow:auto"><table class="pwtab"><thead><tr><th>Προϊόν</th><th class="num">Μέγ. W</th><th class="num">Μέση W</th><th>Σύνδεση</th><th></th></tr></thead><tbody>
+    ${rows.map(r=>{ const i=M.rows.indexOf(r); return `<tr class="${r.keep?'muted':''}"><td><b>${esc(r.name)}</b><div class="xs muted">${esc(r.cat)}</div></td>
+      <td class="num"><input type="number" min="0" step="1" style="width:84px" data-pw="${i}" data-k="w" value="${esc(r.w)}"></td>
+      <td class="num"><input type="number" min="0" step="1" style="width:84px" data-pw="${i}" data-k="avg" value="${esc(r.avg)}" placeholder="${num(r.w)>0?Math.round(num(r.w)*POWER_AVG):''}"></td>
+      <td><select data-pw="${i}" data-k="phase"><option value="" ${r.phase!=='3'?'selected':''}>1Φ</option><option value="3" ${r.phase==='3'?'selected':''}>3Φ</option></select></td>
+      <td class="xs muted">${esc(r.src)}</td></tr>`; }).join('')}</tbody></table></div></div>
+    <div class="mf"><button class="btn" data-act="close">Άκυρο</button><button class="btn pri" data-act="pw-save">Αποθήκευση</button></div>`, 'xl'); }
+ON_INPUT.push(el=>{ if(!el.dataset.pw||!M||M.type!=='power') return false; const r=M.rows[+el.dataset.pw]; r[el.dataset.k]=el.value; if(r.src!=='υπάρχει') r.src='χειροκίνητα'; return true; });
+ON_CHANGE.push(el=>{ if(!el.dataset.pw||!M||M.type!=='power') return false; const r=M.rows[+el.dataset.pw]; r[el.dataset.k]=el.value; return true; });
+ACT['pw-only']=el=>{ M.onlyNew=el.checked; drawPower(); };
+ACT['pw-ai']=async()=>{ const empty=M.rows.filter(r=>!r.keep&&r.w===''); if(!empty.length) return; M.aiBusy=true; drawPower();
+  try{
+    for(let k=0;k<empty.length;k+=60){ const chunk=empty.slice(k,k+60);
+      const {data}=await aiCall({system:'Είσαι τεχνικός ηλεκτρολόγος οπτικοακουστικών (ήχος, φως, εικόνα, σκηνικά). Για κάθε προϊόν δώσε τη μέγιστη κατανάλωση ρεύματος ανά τεμάχιο σε W από τα επίσημα στοιχεία του κατασκευαστή (ή τυπική τιμή για την κατηγορία), τη μέση κατανάλωση σε κανονική χρήση, και αν συνδέεται τριφασικά. Παθητικός εξοπλισμός (καλώδια, βάσεις, truss, θήκες, δυναμικά μικρόφωνα, ηχεία χωρίς ενισχυτή) = 0. Απάντησε ΜΟΝΟ με JSON πίνακα: [{"i":αριθμός,"w":ακέραιος,"avg":ακέραιος,"phase3":true|false}].',
+        messages:[{role:'user', content:chunk.map((r,j)=>`${j}. ${r.name}${r.cat?' ('+r.cat+')':''}`).join('\n')}]});
+      const txt=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(''); const m=txt.match(/\[[\s\S]*\]/); if(!m) continue;
+      for(const x of JSON.parse(m[0])){ const r=chunk[x.i]; if(!r||x.w==null) continue; r.w=Math.max(0,Math.round(num(x.w))); r.avg=x.avg!=null?Math.max(0,Math.round(num(x.avg))):''; r.phase=x.phase3?'3':''; r.src='βοηθός'; } }
+  }catch(e){ toast('Ο βοηθός δεν απάντησε: '+(e.error||e.message||e), true); }
+  M.aiBusy=false; drawPower(); };
+ACT['pw-save']=async()=>{ const ops=[]; let n=0;
+  for(const r of M.rows){ if(r.keep&&r.src==='υπάρχει') continue; const p=D.products[r.id]; if(!p||r.w===''||r.w==null) continue;
+    const w=Math.max(0,Math.round(num(r.w))), avg=r.avg===''||r.avg==null||!(w>0)?'':Math.max(0,Math.round(num(r.avg)));
+    if(p.power===w&&(p.powerAvg??'')===avg&&(p.phase||'')===(r.phase||'')) continue;
+    const {id,createdAt,updatedAt,updatedBy,...doc}=p; ops.push({op:'put',coll:'products',id:r.id,doc:{...doc, power:w, powerAvg:avg, phase:w>0&&r.phase==='3'?'3':''}}); n++; }
+  if(!ops.length) return closeModal();
+  if(await commit(ops, `Καταναλώσεις ρεύματος σε ${n} προϊόντα`)){ closeModal(); toast(`Αποθηκεύτηκαν καταναλώσεις σε ${n} προϊόντα.`); } };
