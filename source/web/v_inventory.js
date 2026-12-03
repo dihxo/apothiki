@@ -173,8 +173,12 @@ async function findPhotos(force){
   catch(e){ if(M&&M.p===p) p._sugg=[]; }
   if(M&&M.p===p&&p._suggQ===q){ p._suggBusy=false; drawSugg(); }
 }
+function findPhotosAndPower(force){ findPhotos(force); findPower(force); }
 let suggTimer=null;
-ON_INPUT.push(el=>{ if(el.dataset.pm==='name'&&M&&M.type==='product'&&!imgSrc(M.p)){ clearTimeout(suggTimer); suggTimer=setTimeout(()=>findPhotos(false), 900); } return false; });
+ON_INPUT.push(el=>{ if(el.dataset.pm==='name'&&M&&M.type==='product'&&!imgSrc(M.p)){ clearTimeout(suggTimer); suggTimer=setTimeout(()=>findPhotos(false), 900); }
+  if(el.dataset.pm==='name'&&M&&M.type==='product'&&M.p.kind!=='bundle'){ clearTimeout(pwTimer); pwTimer=setTimeout(()=>findPower(false), 1400); }
+  if((el.dataset.pm==='power'||el.dataset.pm==='powerAvg')&&M&&M.type==='product'){ M.p._pwManual=true; M.p._pwSrc=''; const n=$('#pwNote'); if(n) n.innerHTML=''; }
+  return false; });
 ACT['pm-sugg-find']=()=>findPhotos(true);
 ACT['pm-sugg-more']=()=>{ const p=M.p; p._suggPage=((p._suggPage||0)+1)%Math.ceil(p._sugg.length/5); drawSugg(); };
 ACT['pm-sugg-pick']=async el=>{
@@ -222,7 +226,8 @@ function drawProductModal(){
     </div>
     ${!isB?`<div class="f3"><label class="f">⚡ Μέγιστη κατανάλωση (W / τεμάχιο)<input type="number" min="0" step="1" data-pm="power" value="${esc(p.power??'')}" placeholder="π.χ. 125"></label>
       <label class="f">Μέση κατανάλωση (W, προαιρετικά)<input type="number" min="0" step="1" data-pm="powerAvg" value="${esc(p.powerAvg??'')}" placeholder="${num(p.power)>0?'κενό ≈ '+Math.round(num(p.power)*POWER_AVG)+' W':''}"></label>
-      <label class="f">Σύνδεση ρεύματος<select data-pm="phase"><option value="" ${p.phase!=='3'?'selected':''}>Μονοφασική 230V</option><option value="3" ${p.phase==='3'?'selected':''}>Τριφασική 400V</option></select></label></div>`:''}
+      <label class="f">Σύνδεση ρεύματος<select data-pm="phase"><option value="" ${p.phase!=='3'?'selected':''}>Μονοφασική 230V</option><option value="3" ${p.phase==='3'?'selected':''}>Τριφασική 400V</option></select></label></div>
+    <div class="row xs muted" style="margin-top:-6px;gap:8px"><span id="pwNote">${pwNoteHTML(p)}</span>${!BRAND_NOAI&&can('staff')?`<button class="btn sm ghost" data-act="pm-power-find">🔎 Βρες online την κατανάλωση</button>`:''}</div>`:''}
     ${p.priceType!=='flat'?`<div class="card pr" style="padding:12px 14px;background:#fafbfc"><div class="small b" style="margin-bottom:8px">Χρέωση επόμενων ημερών</div>
       <div class="f3"><label class="f">Από τη 2η ημέρα και μετά<select data-pm="extraMode" data-redraw="1"><option value="same" ${!p.extraMode||p.extraMode==='same'?'selected':''}>Ίδια τιμή με την 1η</option><option value="amount" ${p.extraMode==='amount'?'selected':''}>Άλλη τιμή (€ / ημέρα)</option><option value="pct" ${p.extraMode==='pct'?'selected':''}>Ποσοστό της 1ης (%)</option><option value="tier" ${p.extraMode==='tier'?'selected':''}>Κλιμακωτή (20% · 15% · 10% · 5%…)</option></select></label>
       ${p.extraMode==='tier'?`<div class="xs muted" style="align-self:end;padding-bottom:10px">${TIER_TXT} της τιμής 1ης ημέρας</div>`:p.extraMode==='amount'||p.extraMode==='pct'?`<label class="f">${p.extraMode==='pct'?'% της τιμής 1ης ημέρας':'€ ανά επόμενη ημέρα'}<input type="number" min="0" step="0.01" data-pm="extraValue" data-redraw-change="1" value="${esc(p.extraValue??'')}" placeholder="${p.extraMode==='pct'?'π.χ. 50':'π.χ. 10'}"></label>`:'<div></div>'}
@@ -395,7 +400,7 @@ ACT['cat-tog']=el=>{ const id=el.dataset.v; const kids=Object.values(D.categorie
 // [κανονική έκφραση στο όνομα/κατηγορία, μέγιστα W, μέση W (ή null), '3' για τριφασικό] — τα πιο συγκεκριμένα πρώτα
 const POWER_RULES=[
   // παθητικά: δεν καταναλώνουν
-  [/καλωδ|\bcable|\bxlr\b|speakon|powercon|προεκτ|πολύπριζ|πολυπριζ|μπαλαντ|\btruss|τρας|base ?plate|\bstands?\b|βάση|τρίποδ|τριποδ|\bclamp|σφιγκτ|γάντζ|\bsafety|συρματ|\bcase\b|flight ?case|βαλίτσ|θήκη|τσάντ|κοντάρ|\bpole\b|πανί|ύφασμα|\bskirt|μοκέτ|\bcarpet|πατάρι|stage ?deck|σκηνή|\bpodium|βάθρ|\bdi ?box|ντι ?μποξ|\bsplitter|\badapter|αντάπτ|\bsm ?5[78]\b|\bbeta ?5[278]|\be ?9\d\d\b|\bmd ?421|\bc ?414\b|\bsandbag|σακί|ιμάντ|\bratchet|αλυσ(ί|ι)δ|σκαλ(α|ί)|τραπέζ|καρέκλ|ζελατίν|\bgel\b|\bshackle|σκοινί|γάφα|\bgaffer|δυναμικό μικρόφωνο/i, 0, 0],
+  [/gretsch|\bsnare|\btom\b|floor tom|bass drum|cymbal|πιατίν|καλωδ|\bcable|\bxlr\b|speakon|powercon|προεκτ|πολύπριζ|πολυπριζ|μπαλαντ|\btruss|τρας|base ?plate|\bstands?\b|βάση|τρίποδ|τριποδ|\bclamp|σφιγκτ|γάντζ|\bsafety|συρματ|\bcase\b|flight ?case|βαλίτσ|θήκη|τσάντ|κοντάρ|\bpole\b|πανί|ύφασμα|\bskirt|μοκέτ|\bcarpet|πατάρι|stage ?deck|σκηνή|\bpodium|βάθρ|\bdi ?box|ντι ?μποξ|\bsplitter|\badapter|αντάπτ|\bsm ?5[78]\b|\bbeta ?5[278]|\be ?9\d\d\b|\bmd ?421|\bc ?414\b|\bsandbag|σακί|ιμάντ|\bratchet|αλυσ(ί|ι)δ|σκαλ(α|ί)|τραπέζ|καρέκλ|ζελατίν|\bgel\b|\bshackle|σκοινί|γάφα|\bgaffer|δυναμικό μικρόφωνο/i, 0, 0],
   // LED wall / εικόνα
   [/\bp\s?[1-4]\.\d|led ?(wall|panel|cabinet|καμπίν|οθόν)|καμπίνα led|panel led/i, 160, 55],
   [/video ?processor|novastar|\bvx\s?\d+|\bmctrl|\bsender\b|\bscaler|\bswitcher|\batem\b|roland v-?\d|barco e2|analog ?way/i, 60, 40],
@@ -471,3 +476,26 @@ ACT['pw-save']=async()=>{ const ops=[]; let n=0;
     const {id,createdAt,updatedAt,updatedBy,...doc}=p; ops.push({op:'put',coll:'products',id:r.id,doc:{...doc, power:w, powerAvg:avg, phase:w>0&&r.phase==='3'?'3':''}}); n++; }
   if(!ops.length) return closeModal();
   if(await commit(ops, `Καταναλώσεις ρεύματος σε ${n} προϊόντα`)){ closeModal(); toast(`Αποθηκεύτηκαν καταναλώσεις σε ${n} προϊόντα.`); } };
+
+/* ⚡ κατανάλωση νέου προϊόντος: άμεση εκτίμηση από το όνομα + αναζήτηση online (βοηθός με web search) */
+let pwTimer=null;
+function pwNoteHTML(p){ if(p._pwBusy) return '🔎 Ψάχνω online την κατανάλωση…'; if(p._pwSrc==='web') return `🔎 Κατανάλωση από online στοιχεία${p._pwRef?': '+esc(p._pwRef):''} — έλεγξε ότι είναι σωστή.`; if(p._pwSrc==='guess') return '≈ Τυπική τιμή για την κατηγορία (εκτίμηση).'; return ''; }
+function pwSetFields(p){ for(const k of ['power','powerAvg','phase']){ const el=document.querySelector(`[data-pm="${k}"]`); if(el) el.value=p[k]??''; } const n=$('#pwNote'); if(n) n.innerHTML=pwNoteHTML(p); }
+async function findPower(force){
+  if(!M||M.type!=='product') return; const p=M.p; if(p.kind==='bundle') return; const q=(p.name||'').trim(); if(q.length<3) return;
+  if(p._pwManual&&!force) return; if(!force&&q===p._pwQ) return; if(!force&&p.id&&p.power!==''&&p.power!=null&&p._pwSrc!=='guess') return; // υπάρχον προϊόν με τιμή: δεν το πειράζουμε
+  p._pwQ=q;
+  const g=powerGuess(p); if(g&&(p.power===''||p.power==null||p._pwSrc==='guess')){ p.power=g.w; p.powerAvg=g.avg; p.phase=g.phase; p._pwSrc='guess'; pwSetFields(p); }
+  if(g&&g.w===0) return; // παθητικό: δεν χρειάζεται αναζήτηση
+  if(BRAND_NOAI||!can('staff')) return;
+  p._pwBusy=true; pwSetFields(p);
+  try{
+    const {data}=await aiCall({system:'Είσαι τεχνικός οπτικοακουστικού εξοπλισμού. Ψάξε στο web τα επίσημα τεχνικά στοιχεία (datasheet/manual) του προϊόντος και βρες την κατανάλωση ρεύματος ανά τεμάχιο. Αν είναι παθητικό (καλώδιο, βάση, truss, παθητικό ηχείο, δυναμικό μικρόφωνο) η κατανάλωση είναι 0. Τελική απάντηση ΜΟΝΟ JSON: {"w":μέγιστα_W,"avg":τυπικά_W_ή_null,"phase3":true|false,"src":"σύντομη πηγή"}.',
+      messages:[{role:'user', content:'Προϊόν: '+q+(p.cat?' (κατηγορία: '+catPath(p.cat)+')':'')}], tools:[{type:'web_search_20250305', name:'web_search', max_uses:3}]});
+    const txt=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(''); const m=txt.match(/\{[^{}]*"w"[^{}]*\}/);
+    if(m&&M&&M.p===p&&!p._pwManual&&p._pwQ===q){ const x=JSON.parse(m[0]); if(x.w!=null&&num(x.w)>=0){ p.power=Math.round(num(x.w)); p.powerAvg=x.avg!=null&&num(x.avg)>0?Math.round(num(x.avg)):''; p.phase=x.phase3?'3':''; p._pwSrc='web'; p._pwRef=String(x.src||'').slice(0,80); } }
+  }catch(e){ /* χωρίς σύνδεση/βοηθό: μένει η εκτίμηση */ }
+  if(M&&M.p===p){ p._pwBusy=false; pwSetFields(p); }
+}
+
+ACT['pm-power-find']=()=>{ if(!M||M.type!=='product') return; M.p._pwManual=false; findPower(true); };

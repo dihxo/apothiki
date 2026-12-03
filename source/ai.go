@@ -212,10 +212,13 @@ func hAIMessages(w http.ResponseWriter, r *http.Request, u Doc) {
 			Out        float64 `json:"output_tokens"`
 			CacheWrite float64 `json:"cache_creation_input_tokens"`
 			CacheRead  float64 `json:"cache_read_input_tokens"`
+			Server     struct {
+				Web float64 `json:"web_search_requests"`
+			} `json:"server_tool_use"`
 		} `json:"usage"`
 	}
 	json.Unmarshal(rb, &out)
-	cost := (out.Usage.In*aiPriceIn + out.Usage.Out*aiPriceOut + out.Usage.CacheWrite*aiPriceCacheWrite + out.Usage.CacheRead*aiPriceCacheRead) / 1e6
+	cost := (out.Usage.In*aiPriceIn+out.Usage.Out*aiPriceOut+out.Usage.CacheWrite*aiPriceCacheWrite+out.Usage.CacheRead*aiPriceCacheRead)/1e6 + out.Usage.Server.Web*0.01 // αναζήτηση στο web: $10 / 1000
 	aiMu.Lock()
 	c = aiLoad()
 	c.SpentUSD += cost
