@@ -74,15 +74,24 @@ async function loadState(){
   D.counters = s.counters||{}; D.version = s.version; bump();
 }
 /* ops: [{op:'put'|'del', coll, id, doc}] */
-async function commit(ops, summary, quiet){
+let PENDING=0, SSE_SEEN=0; // όσο τρέχει αποθήκευση, οι ειδοποιήσεις του server δεν ξαναφορτώνουν όλα τα δεδομένα
+function applyOps(ops){ for(const o of ops){ if(o.op==='del') delete D[o.coll][o.id]; else D[o.coll][o.id] = {...deepCopy(o.doc), id:o.id, updatedAt:Date.now(), createdAt:D[o.coll][o.id]?.createdAt||Date.now()}; } }
+async function commit(ops, summary, quiet, fast){
   if(!can('staff')){ toast('Έχεις δικαίωμα μόνο ανάγνωσης.', true); return false; }
+  // fast: η αλλαγή φαίνεται αμέσως στην οθόνη και η αποθήκευση γίνεται στο παρασκήνιο (αν αποτύχει, επαναφορά)
+  const undo = fast ? ops.map(o=>({coll:o.coll, id:o.id, prev:D[o.coll][o.id]?deepCopy(D[o.coll][o.id]):null})) : null;
+  if(fast){ applyOps(ops); bump(); }
+  PENDING++;
   try{
     const r = await api('/api/batch', {ops, summary:summary||''});
-    for(const o of ops){ if(o.op==='del') delete D[o.coll][o.id]; else D[o.coll][o.id] = {...deepCopy(o.doc), id:o.id, updatedAt:Date.now(), createdAt:D[o.coll][o.id]?.createdAt||Date.now()}; }
-    D.version = Math.max(D.version, r.version); bump();
+    if(!fast) applyOps(ops);
+    D.version = Math.max(D.version, r.version); if(!fast) bump();
     if(summary && !quiet) toast(summary);
     return true;
-  }catch(e){ toast(e.error||'Σφάλμα αποθήκευσης', true); return false; }
+  }catch(e){
+    if(fast){ for(const u of undo){ if(u.prev) D[u.coll][u.id]=u.prev; else delete D[u.coll][u.id]; } bump(); }
+    toast(e.error||'Σφάλμα αποθήκευσης', true); return false;
+  }finally{ PENDING--; if(!PENDING && SSE_SEEN>D.version) loadState().catch(()=>{}); }
 }
 const put = (coll, id, doc, summary, quiet) => commit([{op:'put', coll, id, doc}], summary, quiet);
 const del = (coll, id, summary) => commit([{op:'del', coll, id}], summary);
@@ -93,7 +102,7 @@ let es=null;
 function connectEvents(){
   if(es) es.close();
   es = new EventSource('/api/events');
-  es.onmessage = ev => { UI.online=true; updateConn(); const v=+ev.data; if(v>D.version) loadState().catch(()=>{}); };
+  es.onmessage = ev => { UI.online=true; updateConn(); const v=+ev.data; SSE_SEEN=Math.max(SSE_SEEN,v); if(PENDING) return; if(v>D.version) loadState().catch(()=>{}); };
   es.onerror = () => { UI.online=false; updateConn(); };
   es.onopen = () => { checkBuild(); };
 }

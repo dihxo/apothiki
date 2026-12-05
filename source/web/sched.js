@@ -206,11 +206,11 @@ ACT['sch-q']=async el=>{ const p=document.getElementById('schpop'); if(!p) retur
     else items=[{t:k}];
     label={wh:'Αποθήκη',office:'Γραφείο',off:'Ρεπό'}[k]; }
   s.items=items; ops.unshift(items.length||s.note?{op:'put', coll:'sched', id, doc:s}:{op:'del', coll:'sched', id});
-  schPopClose(); await commit(ops, `Πρόγραμμα: ${crewName(cid)} ${fmtD(d)} → ${label}`, true); };
+  schPopClose(); commit(ops, `Πρόγραμμα: ${crewName(cid)} ${fmtD(d)} → ${label}`, true, true); };
 ACT['cal-refresh']=async()=>{ CAL.loading=true; render(); try{ await api('/api/cal/refresh',{}); }catch(e){ toast(e.error,true); } CAL.loading=false; await calLoad(true); render(); };
 ACT['sch-fill']=(el,e)=>{ e&&e.preventDefault(); const d=el.dataset.d; const ops=[];
   for(const c of crewOrdered(weekStart(d)).filter(c=>!crewPost(c))){ const s=schedOf(c.id,d); const leave=(c.off||[]).find(x=>x.start<=d&&(x.end||x.start)>=d); if((s&&(s.items||[]).length)||leave) continue; ops.push({op:'put', coll:'sched', id:schedId(c.id,d), doc:{cid:c.id, date:d, items:[{t:'off'}], note:''}}); }
-  if(ops.length) commit(ops, `Ρεπό σε ${ops.length} άτομα (${fmtD(d)})`); };
+  if(ops.length) commit(ops, `Ρεπό σε ${ops.length} άτομα (${fmtD(d)})`, false, true); };
 
 /* ---------- παράθυρο κελιού ---------- */
 function drawSch(){ const m=M, c=D.crew[m.cid], d=m.d; const dt=new Date(d+'T00:00:00'); const evs=calOn(d);
