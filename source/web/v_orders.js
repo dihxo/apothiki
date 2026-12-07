@@ -111,7 +111,7 @@ async function createOrder(base){
   if(!can('staff')) return toast('Δεν έχεις δικαίωμα.', true);
   const n=await nextNumber('order'); const pre=settings().orderPrefix||'ORD-';
   const t=today(); const id=uid('or');
-  const doc=Object.assign({number:pre+String(n).padStart(4,'0'), name:'', customerId:'', venue:'', start:t, end:addDays(t,1), startTime:'10:00', endTime:'10:00', status:'concept', lines:[], discount:0, deposit:0, notes:'', internalNotes:'', picked:{units:[],bulk:{}}, returned:{units:[],bulk:{}}, wip:true, wipBy:(UI.me&&UI.me.id)||''}, base||{});
+  const doc=Object.assign({number:n==null?'ΝΕΑ-'+id.slice(-4).toUpperCase():pre+String(n).padStart(4,'0'), ...(n==null?{numPending:'order'}:{}), name:'', customerId:'', venue:'', start:t, end:addDays(t,1), startTime:'10:00', endTime:'10:00', status:'concept', lines:[], discount:0, deposit:0, notes:'', internalNotes:'', picked:{units:[],bulk:{}}, returned:{units:[],bulk:{}}, wip:true, wipBy:(UI.me&&UI.me.id)||''}, base||{});
   if(await put('orders', id, doc, 'Δημιουργήθηκε η παραγγελία '+doc.number, true)) location.hash='order-'+id;
 }
 function myWipOrder(){ const me=UI.me&&UI.me.id; return sortBy(Object.values(D.orders).filter(o=>o.wip&&o.status==='concept'&&(!o.wipBy||!me||o.wipBy===me)), o=>o.updatedAt||o.createdAt||0).pop(); }
@@ -577,8 +577,8 @@ ACT['o-damage']=el=>{ const d=UI.draft; maintenanceModal(null, {productId:el.dat
 ACT['doc']=async el=>{
   const d=UI.draft; if(!d) return; const kind=el.dataset.v;
   if(d._dirty) await saveOrder();
-  if(kind==='quote' && !d.quoteNo && can('staff')){ d.quoteNo=(settings().quotePrefix||'ΠΡ-')+String(await nextNumber('quote')).padStart(4,'0'); await saveOrder(); }
-  if(kind==='invoice' && !d.invoiceNo && can('staff')){ d.invoiceNo=(settings().invoicePrefix||'ΠΤ-')+String(await nextNumber('invoice')).padStart(4,'0'); await saveOrder(); }
+  if(kind==='quote' && !d.quoteNo && can('staff') && !OFF.down){ d.quoteNo=(settings().quotePrefix||'ΠΡ-')+String(await nextNumber('quote')).padStart(4,'0'); await saveOrder(); }
+  if(kind==='invoice' && !d.invoiceNo && can('staff') && !OFF.down){ d.invoiceNo=(settings().invoicePrefix||'ΠΤ-')+String(await nextNumber('invoice')).padStart(4,'0'); await saveOrder(); }
   printOrderDoc(d, kind);
 };
 const DOC_CSS=`@page{size:A4;margin:12mm 14mm 14mm} body{padding:9mm 8mm 10mm;max-width:210mm;margin:0 auto;font-size:9.5pt;color:#1d1d1f;-webkit-print-color-adjust:exact;print-color-adjust:exact}

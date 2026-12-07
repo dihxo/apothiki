@@ -6,7 +6,7 @@ const CAL={ events:[], feeds:0, at:0, loading:false, fetched:0 };
 async function calLoad(force){
   if(CAL.loading) return; if(!force&&Date.now()-CAL.fetched<180000&&CAL.fetched) return;
   CAL.loading=true;
-  try{ const r=await api(`/api/cal/events?from=${addDays(today(),-60)}&to=${addDays(today(),240)}`); CAL.all=r.events||[]; CAL.events=CAL.all.filter(e=>e.kind!=='off'); CAL.offs=CAL.all.filter(e=>e.kind==='off'); CAL.offMap=null; CAL.feeds=r.feeds||0; CAL.at=r.at||0; }catch(e){}
+  try{ let r; try{ r=await api(`/api/cal/events?from=${addDays(today(),-60)}&to=${addDays(today(),240)}`); try{ localStorage.setItem('whCal', JSON.stringify(r)); }catch(x){} }catch(e){ r=JSON.parse(localStorage.getItem('whCal')||'null'); if(!r) throw e; } CAL.all=r.events||[]; CAL.events=CAL.all.filter(e=>e.kind!=='off'); CAL.offs=CAL.all.filter(e=>e.kind==='off'); CAL.offMap=null; CAL.feeds=r.feeds||0; CAL.at=r.at||0; }catch(e){}
   CAL.loading=false; CAL.fetched=Date.now(); if(route()==='crew'&&UI.crewTab==='schedule'&&!M) render(); }
 function calOn(d){ return sortBy(CAL.events.filter(e=>e.start<=d&&e.end>=d), e=>(e.allDay?'0':'1')+(e.startTime||'')); }
 function calById(id){ return CAL.events.find(e=>e.id===id); }

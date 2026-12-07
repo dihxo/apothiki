@@ -201,7 +201,7 @@ ACT['dd']=el=>{ const d=el.closest('.dd'); const was=d.classList.contains('open'
 ACT['dd-close']=()=>{ $$('.dd.open').forEach(x=>x.classList.remove('open','left')); document.body.classList.remove('ddopen'); };
 document.addEventListener('click', e=>{ if(!document.body.classList.contains('ddopen')) return; if(!e.target.closest('.dd')) ACT['dd-close'](); else if(e.target.closest('.dd-m button')) setTimeout(()=>ACT['dd-close'](),0); }, true);
 window.addEventListener('hashchange', ()=>ACT['dd-close']());
-ACT['logout']=async()=>{ try{ await api('/api/logout',{}); }catch(e){} UI.me=null; if(es) es.close(); renderLogin(); };
+ACT['logout']=async()=>{ if(OFF.queue.length&&!confirm(`Υπάρχουν ${OFF.queue.length} αλλαγές εκτός σύνδεσης που δεν έχουν σταλεί ακόμα. Αν αποσυνδεθείς θα χαθούν. Συνέχεια;`)) return; OFF.queue=[]; saveQueue(); try{ localStorage.removeItem('whMe'); }catch(e){} idbSet('state', null); try{ await api('/api/logout',{}); }catch(e){} UI.me=null; if(es) es.close(); renderLogin(); };
 ACT['tab']=el=>{ UI[el.dataset.k]=el.dataset.v; render(); };
 ACT['go']=el=>{ location.hash=el.dataset.href; };
 
@@ -222,15 +222,21 @@ function renderLogin(msg){
 }
 async function start(){
   $('#root').innerHTML='<div class="empty"><b>Φόρτωση…</b></div>';
-  await loadState();
-  layout(); render(); connectEvents();
+  try{ localStorage.setItem('whMe', JSON.stringify(UI.me)); }catch(e){}
+  if(OFF.queue.length&&await loadCache()){ layout(); render(); connectEvents(); syncOffline(); return; } // αλλαγές εκτός σύνδεσης σε αναμονή
+  try{ await loadState(); }
+  catch(e){ if(e.status!==0||!(await loadCache())) throw e; goOffline(); toast('Εκτός σύνδεσης — βλέπεις το αντίγραφο της συσκευής.'); }
+  layout(); render(); connectEvents(); updateConn();
   if(UI.me.mustChange) setTimeout(()=>passwordModal(true), 300);
 }
 async function boot(){
   loadLogo(); checkBuild(); loadBrand();
   if(!SERVER) return bootArtifact();
   try{ UI.me=await api('/api/me'); await start(); }
-  catch(e){ if(e.status===401) renderLogin(); else $('#root').innerHTML=`<div class="empty"><b>Δεν υπάρχει σύνδεση με τον server</b>Βεβαιώσου ότι τρέχει το πρόγραμμα της αποθήκης στον υπολογιστή-server.<br><br><button class="btn" onclick="location.reload()">Δοκίμασε ξανά</button></div>`; }
+  catch(e){
+    if(e.status===0){ let me=null; try{ me=JSON.parse(localStorage.getItem('whMe')||'null'); }catch(x){}
+      if(me){ UI.me=me; if(await loadCache()){ goOffline(); layout(); render(); connectEvents(); updateConn(); toast('Εκτός σύνδεσης — βλέπεις το αντίγραφο της συσκευής. Οι αλλαγές θα σταλούν όταν επανέλθει το ίντερνετ.'); return; } } }
+    if(e.status===401) renderLogin(); else $('#root').innerHTML=`<div class="empty"><b>Δεν υπάρχει σύνδεση με τον server</b>Βεβαιώσου ότι τρέχει το πρόγραμμα της αποθήκης στον υπολογιστή-server.<br><br><button class="btn" onclick="location.reload()">Δοκίμασε ξανά</button></div>`; }
 }
 function passwordModal(forced){
   M={type:'pw'};
@@ -241,3 +247,7 @@ function passwordModal(forced){
 }
 ACT['pw-save']=async()=>{ const o=$('#pwOld').value, n=$('#pwNew').value; if(n!==$('#pwNew2').value) return toast('Οι νέοι κωδικοί δεν ταιριάζουν.', true);
   try{ await api('/api/password',{old:o,new:n}); UI.me.mustChange=false; closeModal(); toast('Ο κωδικός άλλαξε'); }catch(e){ toast(e.error, true); } };
+
+ACT['offc']=el=>{ if(M?.type!=='offconf') return; M.pick[el.dataset.k]=el.dataset.v; M.draw(); };
+ACT['offc-ok']=()=>{ if(M?.type!=='offconf') return; const r=M.res, keep=new Set(Object.entries(M.pick).filter(([k,v])=>v==='theirs').map(([k])=>k)); closeModal(); r(keep); };
+ACT['offc-later']=()=>{ if(M?.type!=='offconf') return; const r=M.res; closeModal(); r(null); };
