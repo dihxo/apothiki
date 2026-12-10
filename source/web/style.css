@@ -791,5 +791,3 @@ tbody.ogrp tr.gsum .gs b{color:var(--ink);font-size:14.5px}
 .schdesk{max-width:820px}
 .crewcal thead th.dayh{cursor:pointer}.crewcal thead th.dayh:hover{background:var(--pri-soft);text-decoration:underline}
 @media(min-width:701px){.schdesk .schm-row{min-height:50px}.schdesk .schm-c{flex-basis:60%;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:4px}}
-
-.conn.pend span{color:#b45309}.conn.pend::before,.conn.pend i{background:#f59e0b}

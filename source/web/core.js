@@ -66,13 +66,12 @@ async function api(path, body, method){
   if(!res.ok){ if(res.status===401 && path!=='/api/login' && path!=='/api/me'){ UI.me=null; renderLogin(); } throw {status:res.status, error:(data&&data.error)||('Σφάλμα '+res.status)}; }
   return data;
 }
-async function loadState(force){
-  if(OFF.queue.length && !force){ syncOffline(); return; } // πρώτα στέλνονται οι αλλαγές εκτός σύνδεσης
+async function loadState(){
   const s = await api('/api/state');
   for(const k of ['categories','products','units','customers','orders','maintenance','crew','vehicles','sched','settings','users']){
     const m={}; for(const d of (s.data[k]||[])) if(d&&d.id) m[d.id]=d; D[k]=m;
   }
-  D.counters = s.counters||{}; D.version = s.version; bump(); saveCache();
+  D.counters = s.counters||{}; D.version = s.version; bump();
 }
 /* ops: [{op:'put'|'del', coll, id, doc}] */
 let PENDING=0, SSE_SEEN=0; // όσο τρέχει αποθήκευση, οι ειδοποιήσεις του server δεν ξαναφορτώνουν όλα τα δεδομένα
@@ -80,9 +79,7 @@ function applyOps(ops){ for(const o of ops){ if(o.op==='del') delete D[o.coll][o
 async function commit(ops, summary, quiet, fast){
   if(!can('staff')){ toast('Έχεις δικαίωμα μόνο ανάγνωσης.', true); return false; }
   // fast: η αλλαγή φαίνεται αμέσως στην οθόνη και η αποθήκευση γίνεται στο παρασκήνιο (αν αποτύχει, επαναφορά)
-  const undo = ops.map(o=>({coll:o.coll, id:o.id, prev:D[o.coll][o.id]?deepCopy(D[o.coll][o.id]):null}));
-  if(OFF.queue.length || OFF.down){ // ήδη εκτός σύνδεσης ή με αλλαγές σε αναμονή: κατευθείαν στην ουρά (με τη σειρά)
-    if(!fast) applyOps(ops); bump(); queueOffline(ops, summary, undo); return true; }
+  const undo = fast ? ops.map(o=>({coll:o.coll, id:o.id, prev:D[o.coll][o.id]?deepCopy(D[o.coll][o.id]):null})) : null;
   if(fast){ applyOps(ops); bump(); }
   PENDING++;
   try{
@@ -92,14 +89,13 @@ async function commit(ops, summary, quiet, fast){
     if(summary && !quiet) toast(summary);
     return true;
   }catch(e){
-    if(e.status===0){ if(!fast) applyOps(ops); bump(); queueOffline(ops, summary, undo); return true; } // χωρίς σύνδεση → ουρά
     if(fast){ for(const u of undo){ if(u.prev) D[u.coll][u.id]=u.prev; else delete D[u.coll][u.id]; } bump(); }
     toast(e.error||'Σφάλμα αποθήκευσης', true); return false;
   }finally{ PENDING--; if(!PENDING && SSE_SEEN>D.version) loadState().catch(()=>{}); }
 }
 const put = (coll, id, doc, summary, quiet) => commit([{op:'put', coll, id, doc}], summary, quiet);
 const del = (coll, id, summary) => commit([{op:'del', coll, id}], summary);
-async function nextNumber(name){ if(OFF.down) return null; try{ const r = await api('/api/next', {name}); return r.n; }catch(e){ if(e.status===0){ goOffline(); return null; } throw e; } }
+async function nextNumber(name){ const r = await api('/api/next', {name}); return r.n; }
 function strip(doc){ const d={...doc}; delete d.id; delete d.updatedAt; delete d.createdAt; delete d.updatedBy; for(const k of Object.keys(d)) if(k.startsWith('_')) delete d[k]; return deepCopy(d); }
 
 let es=null;
@@ -108,7 +104,7 @@ function connectEvents(){
   es = new EventSource('/api/events');
   es.onmessage = ev => { UI.online=true; updateConn(); const v=+ev.data; SSE_SEEN=Math.max(SSE_SEEN,v); if(PENDING) return; if(v>D.version) loadState().catch(()=>{}); };
   es.onerror = () => { UI.online=false; updateConn(); };
-  es.onopen = () => { checkBuild(); if(OFF.down||OFF.queue.length){ OFF.down=false; syncOffline(); } };
+  es.onopen = () => { checkBuild(); };
 }
 /* ---------- αυτόματη ανανέωση όταν βγει νέα έκδοση ---------- */
 let BUILD=null, _bcheck=0;
@@ -124,10 +120,7 @@ async function checkBuild(){
 }
 document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkBuild(); });
 setInterval(checkBuild, 120000);
-function updateConn(){ const el=$('#conn'); if(!el) return; const q=OFF.queue.length, on=UI.online&&!OFF.down;
-  el.className='conn '+(on&&!q?'ok':'bad')+(q?' pend':'');
-  el.title=on?(q?`Συγχρονισμός ${q} αλλαγών…`:'Συνδεδεμένο — οι αλλαγές συγχρονίζονται ζωντανά'):`Εκτός σύνδεσης — δουλεύεις με το αντίγραφο της συσκευής${OFF.cacheAt?' ('+fmtDT(OFF.cacheAt)+')':''}. ${q?q+' αλλαγές θα σταλούν μόλις επανέλθει η σύνδεση.':''}`;
-  el.querySelector('span').textContent=on?(q?`⏳ Συγχρονισμός (${q})`:'Live'):(q?`Εκτός σύνδεσης · ⏳ ${q}`:'Εκτός σύνδεσης'); }
+function updateConn(){ const el=$('#conn'); if(!el) return; el.className='conn '+(UI.online?'ok':'bad'); el.title=UI.online?'Συνδεδεμένο — οι αλλαγές συγχρονίζονται ζωντανά':'Χάθηκε η σύνδεση με τον server'; el.querySelector('span').textContent=UI.online?'Live':'Εκτός σύνδεσης'; }
 
 /* ---------- lookups ---------- */
 function catPath(id){ const out=[]; let c=D.categories[id], g=0; while(c&&g++<10){ out.unshift(c.name); c=D.categories[c.parent]; } return out.join(' › '); }
@@ -514,63 +507,16 @@ async function loadBrand(){ try{ const r=await fetch('/api/brand'); if(r.ok){ co
 
 const POWER_AVG=0.6; // μέση κατανάλωση όταν δεν έχει δοθεί: 60% της μέγιστης
 
-/* ---------- λειτουργία εκτός σύνδεσης ----------
-   Αντίγραφο όλων των δεδομένων στη συσκευή (IndexedDB). Οι αλλαγές χωρίς σύνδεση μπαίνουν σε ουρά
-   και στέλνονται μόλις επανέλθει· αν στο μεταξύ άλλαξε κάποιος άλλος το ίδιο στοιχείο, ρωτάμε. */
-const OFF={ queue:[], down:false, syncing:false, cacheAt:0 };
-try{ OFF.queue=JSON.parse(localStorage.getItem('whOutbox')||'[]'); }catch(e){}
-const OFF_COLLS=['categories','products','units','customers','orders','maintenance','crew','vehicles','sched','settings','users'];
-function idb(){ return new Promise((ok,no)=>{ const r=indexedDB.open('apothiki',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); }); }
-async function idbSet(k,v){ try{ const db=await idb(); await new Promise((ok,no)=>{ const t=db.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete=ok; t.onerror=()=>no(t.error); }); }catch(e){} }
-async function idbGet(k){ try{ const db=await idb(); return await new Promise((ok,no)=>{ const r=db.transaction('kv').objectStore('kv').get(k); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); }); }catch(e){ return null; } }
-let _cacheT=null;
-function saveCache(){ if(!SERVER||!UI.me) return; clearTimeout(_cacheT); _cacheT=setTimeout(()=>{ const snap={at:Date.now(), version:D.version, counters:D.counters, user:UI.me.id}; for(const k of OFF_COLLS) snap[k]=D[k]; OFF.cacheAt=snap.at; idbSet('state', snap); }, 800); }
-async function loadCache(){ const s=await idbGet('state'); if(!s||(UI.me&&s.user&&s.user!==UI.me.id)) return false; for(const k of OFF_COLLS) D[k]=s[k]||{}; D.counters=s.counters||{}; D.version=s.version||0; OFF.cacheAt=s.at; bump(); return true; }
-function saveQueue(){ try{ localStorage.setItem('whOutbox', JSON.stringify(OFF.queue)); }catch(e){ toast('Δεν χωράνε άλλες αλλαγές στη μνήμη της συσκευής.', true); } updateConn(); }
-function goOffline(){ if(!OFF.down){ OFF.down=true; UI.online=false; updateConn(); } }
-function queueOffline(ops, summary, undo){
-  const first=!OFF.queue.length && !OFF.down; goOffline();
-  OFF.queue.push({ops:deepCopy(ops), summary:summary||'', base:undo.map(u=>({coll:u.coll, id:u.id, upd:u.prev?(u.prev.updatedAt||0):0})), at:Date.now(), by:UI.me&&UI.me.id});
-  saveQueue(); saveCache();
-  if(first) toast('Χωρίς σύνδεση — η αλλαγή κρατήθηκε στη συσκευή και θα σταλεί μόλις επανέλθει το ίντερνετ.');
+/* Η λειτουργία εκτός σύνδεσης καταργήθηκε: αν σε κάποια συσκευή έμειναν αλλαγές σε αναμονή, στέλνονται μία φορά
+   και σβήνεται το αντίγραφο που είχε κρατηθεί στη συσκευή. */
+async function flushOldOutbox(){
+  let q=[]; try{ q=JSON.parse(localStorage.getItem('whOutbox')||'[]'); }catch(e){}
+  let sent=0;
+  for(const b of q){ try{
+      for(const o of b.ops||[]){ if(o.op==='put'&&o.doc&&o.doc.numPending){ const n=(await api('/api/next',{name:o.doc.numPending})).n; o.doc.number=(settings().orderPrefix||'ORD-')+String(n).padStart(4,'0'); delete o.doc.numPending; } }
+      await api('/api/batch',{ops:b.ops, summary:(b.summary||'Αλλαγή')+' (εκτός σύνδεσης)'}); sent++;
+    }catch(e){ if(e.status===0) return; } }
+  try{ localStorage.removeItem('whOutbox'); localStorage.removeItem('whMe'); localStorage.removeItem('whCal'); }catch(e){}
+  try{ indexedDB.deleteDatabase('apothiki'); }catch(e){}
+  if(sent) setTimeout(()=>toast(`Στάλθηκαν ${sent} αλλαγές που είχαν γίνει χωρίς σύνδεση.`), 800);
 }
-window.addEventListener('online', ()=>{ OFF.down=false; syncOffline(); });
-window.addEventListener('offline', ()=>goOffline());
-setInterval(()=>{ if(SERVER&&UI.me&&(OFF.down||OFF.queue.length)) syncOffline(); }, 20000);
-function docLabel(coll, doc, id){ doc=doc||{}; return ({orders:'Παραγγελία '+(doc.number||''), products:'Προϊόν «'+(doc.name||'')+'»', customers:'Πελάτης «'+(doc.company||doc.name||'')+'»', sched:'Πρόγραμμα '+(D.crew[doc.cid]?.name||'')+' '+fmtD(doc.date), crew:'Άτομο «'+(doc.name||'')+'»', units:'Τεμάχιο '+(doc.serial||doc.code||''), maintenance:'Συντήρηση '+(doc.number||'')}[coll])||(coll+' '+id); }
-async function syncOffline(){
-  if(OFF.syncing||!SERVER||!UI.me) return; OFF.syncing=true; updateConn();
-  try{
-    let srv; try{ srv=await api('/api/state'); }catch(e){ if(e.status===0) goOffline(); return; }
-    OFF.down=false; UI.online=true;
-    const cur={}; for(const k of OFF_COLLS){ cur[k]={}; for(const d of (srv.data[k]||[])) if(d&&d.id) cur[k][d.id]=d; }
-    // συγκρούσεις: στοιχεία που άλλαξαν στον server μετά το αντίγραφό μας
-    const touched=new Set(), conf=[];
-    for(const b of OFF.queue) b.base.forEach((x,i)=>{ const key=x.coll+'/'+x.id; if(touched.has(key)) return; touched.add(key); const s=cur[x.coll]&&cur[x.coll][x.id];
-      const changed = x.upd ? (!s || (s.updatedAt||0)!==x.upd) : !!s; if(changed){ const op=b.ops[i]; conf.push({key, coll:x.coll, id:x.id, mine:op.op==='del'?null:op.doc, theirs:s||null}); } });
-    let keepTheirs=new Set();
-    if(conf.length){ const ans=await askConflicts(conf); if(ans===null) return; keepTheirs=ans; }
-    // αριθμοί παραγγελιών που δόθηκαν προσωρινά εκτός σύνδεσης
-    const renum={};
-    for(const b of OFF.queue) for(const o of b.ops){ if(o.op!=='put'||!o.doc||!o.doc.numPending) continue; const key=o.coll+'/'+o.id;
-      if(!renum[key]){ const n=(await api('/api/next',{name:o.doc.numPending})).n; renum[key]=(settings().orderPrefix||'ORD-')+String(n).padStart(4,'0'); } o.doc.number=renum[key]; delete o.doc.numPending; }
-    let sent=0;
-    while(OFF.queue.length){ const b=OFF.queue[0]; const ops=b.ops.filter(o=>!keepTheirs.has(o.coll+'/'+o.id));
-      if(ops.length){ try{ await api('/api/batch',{ops, summary:(b.summary||'Αλλαγή')+' (εκτός σύνδεσης)'}); sent++; }
-        catch(e){ if(e.status===0){ goOffline(); return; } toast('Μια αλλαγή εκτός σύνδεσης απορρίφθηκε: '+(e.error||''), true); } }
-      OFF.queue.shift(); saveQueue(); }
-    await loadState(true);
-    if(Object.keys(renum).length) toast('Οι νέες παραγγελίες πήραν αριθμό: '+Object.values(renum).join(', '));
-    if(sent) toast(`✓ Στάλθηκαν ${sent} αλλαγές που έγιναν εκτός σύνδεσης.`);
-    if(UI.draft&&D.orders[UI.draft.id]&&!UI.draft._dirty){ UI.draft=null; } render();
-  }finally{ OFF.syncing=false; updateConn(); }
-}
-function askConflicts(conf){ return new Promise(res=>{
-  M={type:'offconf', conf, pick:Object.fromEntries(conf.map(c=>[c.key,'mine'])), res};
-  const draw=()=>openModal(`<div class="dlg-h"><h2>Αλλαγές και από άλλον</h2></div><div class="dlg-b">
-    <div class="small">Όσο ήσουν εκτός σύνδεσης, κάποιος άλλος άλλαξε τα παρακάτω. Διάλεξε ποια εκδοχή κρατάς για το καθένα:</div>
-    ${conf.map(c=>`<div class="card" style="padding:10px;margin-top:8px"><b>${esc(docLabel(c.coll, c.mine||c.theirs, c.id))}</b>
-      <div class="xs muted">Άλλαξε από ${esc(D.users?.[c.theirs?.updatedBy]?.name||c.theirs?.updatedBy||'άλλον χρήστη')} ${c.theirs?.updatedAt?fmtDT(c.theirs.updatedAt):''}</div>
-      <div class="seg" style="margin-top:6px"><button class="${M.pick[c.key]==='mine'?'on':''}" data-act="offc" data-k="${esc(c.key)}" data-v="mine">Η δική μου αλλαγή</button><button class="${M.pick[c.key]==='theirs'?'on':''}" data-act="offc" data-k="${esc(c.key)}" data-v="theirs">Του άλλου</button></div></div>`).join('')}</div>
-    <div class="dlg-f"><button class="btn" data-act="offc-later">Αργότερα</button><button class="btn pri" data-act="offc-ok">Συνέχεια</button></div>`, 'lg');
-  M.draw=draw; draw(); }); }

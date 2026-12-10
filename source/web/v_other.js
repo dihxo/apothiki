@@ -129,7 +129,7 @@ ACT['edit-mnt']=el=>maintenanceModal(el.dataset.id);
 ACT['m-done']=()=>{ M.m.status='done'; if(!M.m.end||M.m.end>today()) M.m.end=today(); ACT['m-save'](); };
 ACT['m-save']=async()=>{ const m=M.m; const p=D.products[m.productId];
   if(!p) return toast('Επίλεξε προϊόν.', true); if(p.tracking==='serial'&&!m.unitId) return toast('Επίλεξε τεμάχιο.', true); if(!(m.title||'').trim()) return toast('Συμπλήρωσε θέμα.', true);
-  if(!m.number){ const n=await nextNumber('maintenance'); m.number=n==null?'SRV-ΝΕΑ':'SRV-'+String(n).padStart(4,'0'); }
+  if(!m.number) m.number='SRV-'+String(await nextNumber('maintenance')).padStart(4,'0');
   const d=strip(m); d.qty=p.tracking==='serial'?1:Math.max(1,Math.round(num(m.qty))); d.cost=num(m.cost)||''; if(d.status==='done'&&!d.closedAt) d.closedAt=Date.now();
   if(await put('maintenance',m.id||uid('mt'),d,'Αποθηκεύτηκε η συντήρηση '+d.number)) closeModal(); };
 ACT['m-del']=()=>{ const m=M.m; confirmBox('Διαγραφή εγγραφής;', m.title, 'Διαγραφή', async()=>{ await del('maintenance',m.id,'Διαγράφηκε'); }); };
