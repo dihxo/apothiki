@@ -35,14 +35,14 @@ type aiMon struct {
 var aiMu sync.Mutex
 var aiAPI = "https://api.anthropic.com/v1/messages"
 
-const aiModel = "claude-sonnet-5-5"
+const aiModel = "claude-haiku-5-5"
 
-// τιμές USD ανά εκατομμύριο tokens (Claude Sonnet 5.5)
+// τιμές USD ανά εκατομμύριο tokens (Claude Haiku 5.5, prompt έως 100K tokens)
 const (
-	aiPriceIn         = 2.0
-	aiPriceOut        = 10.0
-	aiPriceCacheWrite = 2.5
-	aiPriceCacheRead  = 0.10
+	aiPriceIn         = 0.10
+	aiPriceOut        = 0.50
+	aiPriceCacheWrite = 0.125
+	aiPriceCacheRead  = 0.01
 )
 
 func init() {
@@ -218,7 +218,11 @@ func hAIMessages(w http.ResponseWriter, r *http.Request, u Doc) {
 		} `json:"usage"`
 	}
 	json.Unmarshal(rb, &out)
-	cost := (out.Usage.In*aiPriceIn+out.Usage.Out*aiPriceOut+out.Usage.CacheWrite*aiPriceCacheWrite+out.Usage.CacheRead*aiPriceCacheRead)/1e6 + out.Usage.Server.Web*0.01 // αναζήτηση στο web: $10 / 1000
+	mult := 1.0 // Haiku 5.5: για prompt πάνω από 100.000 tokens όλες οι τιμές ×5
+	if out.Usage.In+out.Usage.CacheWrite+out.Usage.CacheRead > 100000 {
+		mult = 5
+	}
+	cost := mult*(out.Usage.In*aiPriceIn+out.Usage.Out*aiPriceOut+out.Usage.CacheWrite*aiPriceCacheWrite+out.Usage.CacheRead*aiPriceCacheRead)/1e6 + out.Usage.Server.Web*0.01 // αναζήτηση στο web: $10 / 1000
 	aiMu.Lock()
 	c = aiLoad()
 	c.SpentUSD += cost
