@@ -99,7 +99,9 @@ VIEWS.product = id => {
   const t=today(), st=stockOf(id), fr=freeUnits(id,t,t).free;
   const days=[...Array(30)].map((_,i)=>addDays(t,i));
   const strip=days.map(d=>{ const f=freeOnDay(id,d); return `<div class="${f<=0?'c-bad':(st&&f<=Math.ceil(st*.2)?'c-low':'c-ok')}" title="${fmtD(d)}: ${f} διαθέσιμα">${f}<small>${d.slice(8)}</small></div>`; }).join('');
-  const orders=Object.values(D.orders).filter(o=>!['cancelled'].includes(o.status) && (orderRange(o)[1]>=addDays(t,-60)) && (expandLines(o.lines)[id] || (o.lines||[]).some(l=>l.pid===id)));
+  const ordersAll=Object.values(D.orders).filter(o=>!['cancelled'].includes(o.status) && (orderRange(o)[1]>=addDays(t,-60)) && (expandLines(o.lines)[id] || (o.lines||[]).some(l=>l.pid===id)));
+  const hidden=ordersAll.filter(o=>o.status==='concept'||o.status==='stopped'||orderRange(o)[1]<t);
+  const orders=UI.pvAllOrders?ordersAll:ordersAll.filter(o=>!hidden.includes(o));
   const ordRows=sortBy(orders,o=>o.start||'').map(o=>`<tr class="click" data-act="go" data-href="#order-${o.id}"><td><b>${esc(o.number)}</b> ${esc(o.name||'')}</td><td>${esc(custName(o.customerId))}</td><td style="white-space:nowrap">${fmtD(o.start)} → ${fmtD(o.end)}</td><td class="num">${expandLines(o.lines)[id]||(o.lines||[]).filter(l=>l.pid===id).reduce((s,l)=>s+num(l.qty),0)}</td><td>${pill(o.status)}</td></tr>`).join('');
   const mnts=sortBy(Object.values(D.maintenance).filter(m=>m.productId===id),m=>m.status==='done'?'1'+(m.start||''):'0'+(m.start||''));
   const usedIn=Object.values(D.products).filter(b=>b.kind==='bundle'&&(b.components||[]).some(c=>c.pid===id));
@@ -121,10 +123,10 @@ VIEWS.product = id => {
   </div>
   <div class="split">
     <div class="grid" style="align-content:start">
-      <div class="card"><h2>Διαθεσιμότητα 30 ημερών</h2><div class="strip">${strip}</div></div>
+      ${availCard(p, st)}
       ${unitsCard}
       ${p.kind==='bundle'?`<div class="card p0"><div class="card-h"><h2>Περιεχόμενα bundle</h2></div><table><tbody>${(p.components||[]).map(c=>`<tr><td><a class="lk" href="#product-${c.pid}">${esc(prodName(c.pid))}</a></td><td class="num">×${num(c.qty)}</td><td class="num"><span class="avb ${avCls(freeUnits(c.pid,t,t).free,num(c.qty))}">${freeUnits(c.pid,t,t).free}</span></td></tr>`).join('')}</tbody></table></div>`:''}
-      <div class="card p0"><div class="card-h"><h2>Παραγγελίες</h2></div>${ordRows?`<div class="tw"><table><thead><tr><th>Παραγγελία</th><th>Πελάτης</th><th>Περίοδος</th><th class="num">Ποσ.</th><th>Κατάσταση</th></tr></thead><tbody>${ordRows}</tbody></table></div>`:'<div class="empty" style="padding:24px">Καμία πρόσφατη ή επόμενη παραγγελία.</div>'}</div>
+      <div class="card p0"><div class="card-h"><h2>Παραγγελίες</h2>${hidden.length?`<button class="btn sm ghost" data-act="pv-allord">${UI.pvAllOrders?'Μόνο ενεργές':`+ ${hidden.length} πρόχειρες / παλιές`}</button>`:''}</div>${ordRows?`<div class="tw"><table><thead><tr><th>Παραγγελία</th><th>Πελάτης</th><th>Περίοδος</th><th class="num">Ποσ.</th><th>Κατάσταση</th></tr></thead><tbody>${ordRows}</tbody></table></div>`:'<div class="empty" style="padding:24px">Καμία πρόσφατη ή επόμενη παραγγελία.</div>'}</div>
       ${p.kind!=='bundle'?`<div class="card p0"><div class="card-h"><h2>Ιστορικό συντήρησης</h2></div>${mnts.length?`<table><tbody>${mnts.map(m=>`<tr class="click" data-act="edit-mnt" data-id="${m.id}"><td><b>${esc(m.title||'Βλάβη')}</b><div class="xs muted">${m.unitId?esc(D.units[m.unitId]?.code||''):(num(m.qty)||1)+' τεμ.'} · ${fmtD(m.start)}${m.end?' → '+fmtD(m.end):''}</div></td><td class="num">${m.cost?money(m.cost):''}</td><td>${pill(m.status,MSTATUS)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty" style="padding:24px">Καμία εγγραφή.</div>'}</div>`:''}
     </div>
     <div class="grid" style="align-content:start">
@@ -499,3 +501,47 @@ async function findPower(force){
 }
 
 ACT['pm-power-find']=()=>{ if(!M||M.type!=='product') return; M.p._pwManual=false; findPower(true); };
+
+ACT['pv-allord']=()=>{ UI.pvAllOrders=!UI.pvAllOrders; render(); };
+/* ---------- 📅 διαθεσιμότητα προϊόντος: ημερολόγιο μήνα + χρονοδιάγραμμα κρατήσεων ---------- */
+function prodBookings(pid, from, to){ // παραγγελίες που κρατούν (ή προσφέρουν) το προϊόν στο διάστημα
+  const out=[];
+  for(const o of Object.values(D.orders)){ if(o.status==='cancelled'||o.status==='stopped'||!o.start) continue;
+    const q=expandLines(o.lines||[])[pid]||0; if(!q) continue; const [s,e]=orderRange(o); if(e<from||s>to) continue;
+    out.push({o, q, s, e, hold:HOLD.includes(o.status)}); }
+  return sortBy(out, b=>b.s+b.o.number);
+}
+function availCard(p, st){
+  const id=p.id, t=today(); const mk=UI.pvMonth&&UI.pvMonth.id===id?UI.pvMonth.m:t.slice(0,7);
+  const [Y,Mo]=mk.split('-').map(Number); const first=mk+'-01'; const dim=new Date(Y,Mo,0).getDate(); const last=mk+'-'+String(dim).padStart(2,'0');
+  const lead=(new Date(Y,Mo-1,1).getDay()+6)%7; const books=prodBookings(id, first, last);
+  const sel=UI.pvDay&&UI.pvDay.id===id?UI.pvDay.d:null;
+  let cells=''; for(let i=0;i<lead;i++) cells+='<div class="pvc pad"></div>';
+  for(let k=1;k<=dim;k++){ const d=mk+'-'+String(k).padStart(2,'0'); const f=freeOnDay(id,d); const on=books.filter(b=>b.s<=d&&b.e>=d);
+    const cls=f<=0?'bad':(st&&f<=Math.ceil(st*.25)?'low':(on.some(b=>b.hold)?'part':'ok'));
+    cells+=`<div class="pvc ${cls} ${d<t?'past':''} ${d===t?'td':''} ${d===sel?'sel':''}" data-act="pv-day" data-d="${d}" title="${fmtD(d)}: ${f} από ${st} διαθέσιμα${on.length?' · '+on.map(b=>b.o.number+' ('+b.q+')').join(', '):''}">
+      <span class="dn">${k}</span><b>${f}<small>/${st}</small></b>${on.filter(b=>b.hold).slice(0,2).map(b=>`<i class="st-${b.o.status}">${esc(b.o.number.replace(/^[A-Z]+-0*/,'#'))}</i>`).join('')}${on.filter(b=>b.hold).length>2?`<i>+${on.filter(b=>b.hold).length-2}</i>`:''}</div>`; }
+  // λεπτομέρειες επιλεγμένης ημέρας
+  let det=''; if(sel){ const on=prodBookings(id, sel, sel); const f=freeOnDay(id,sel);
+    det=`<div class="pvdet"><b>${DOW_L[new Date(sel+'T00:00:00').getDay()]} ${fmtD(sel)}</b> — <span class="avb ${avCls(f)}">${f}</span> διαθέσιμα από ${st}
+      ${on.length?`<div style="margin-top:6px">${on.map(b=>`<a class="pvrow" href="#order-${b.o.id}"><span class="pill ${STATUS[b.o.status]?.c||'gray'}">${STATUS[b.o.status]?.l||''}</span> <b>${esc(b.o.number)}</b> ${esc(b.o.name||custName(b.o.customerId)||'')} <span class="muted">· ${fmtD(b.s).slice(0,5)}→${fmtD(b.e).slice(0,5)}</span> <b style="margin-left:auto">${b.q} τεμ.</b>${b.hold?'':' <span class="xs muted">(δεν δεσμεύει)</span>'}</a>`).join('')}</div>`:'<div class="xs muted" style="margin-top:4px">Καμία κράτηση αυτή τη μέρα.</div>'}</div>`; }
+  // χρονοδιάγραμμα μήνα
+  const tl=books.length?`<div class="pvtl" style="--n:${dim}"><div class="pvtl-h">${[...Array(dim)].map((_,i)=>`<span class="${mk+'-'+String(i+1).padStart(2,'0')===t?'td':''}">${i+1}</span>`).join('')}</div>
+    ${books.map(b=>{ const a=b.s<first?1:+b.s.slice(8), z=b.e>last?dim:+b.e.slice(8);
+      return `<a class="pvbar st-${b.o.status}" href="#order-${b.o.id}" style="grid-column:${a}/${z+1}" title="${esc(b.o.number+' '+(b.o.name||'')+' · '+custName(b.o.customerId)+' · '+fmtD(b.s)+' → '+fmtD(b.e)+' · '+b.q+' τεμ.')}">${b.q}× ${esc(b.o.number)} ${esc(b.o.name||custName(b.o.customerId)||'')}</a>`; }).join('')}</div>`:'<div class="xs muted" style="padding:6px 2px">Καμία κράτηση αυτόν τον μήνα.</div>';
+  const MN=['Ιανουάριος','Φεβρουάριος','Μάρτιος','Απρίλιος','Μάιος','Ιούνιος','Ιούλιος','Αύγουστος','Σεπτέμβριος','Οκτώβριος','Νοέμβριος','Δεκέμβριος'];
+  return `<div class="card"><div class="row between" style="margin-bottom:8px"><h2 style="margin:0">📅 Διαθεσιμότητα</h2>
+      <div class="row" style="gap:4px"><button class="btn sm" data-act="pv-mon" data-v="-1">‹</button><b style="min-width:130px;text-align:center">${MN[Mo-1]} ${Y}</b><button class="btn sm" data-act="pv-mon" data-v="1">›</button>${mk!==t.slice(0,7)?`<button class="btn sm ghost" data-act="pv-mon" data-v="0">Σήμερα</button>`:''}</div></div>
+    <div class="pvcal"><div class="pvw">Δε</div><div class="pvw">Τρ</div><div class="pvw">Τε</div><div class="pvw">Πε</div><div class="pvw">Πα</div><div class="pvw">Σα</div><div class="pvw">Κυ</div>${cells}</div>
+    <div class="pvleg xs muted"><span class="pvk ok"></span>όλα ελεύθερα <span class="pvk part"></span>κάποια δεσμευμένα <span class="pvk low"></span>λίγα διαθέσιμα <span class="pvk bad"></span>κανένα διαθέσιμο · πάτα μια μέρα για λεπτομέρειες</div>
+    ${det}
+    <div class="small b" style="margin:12px 0 4px">Κρατήσεις του μήνα</div>${tl}
+    <div class="pvrange"><span class="small b">Έλεγχος για διάστημα:</span> <input type="date" id="pvA" value="${esc(UI.pvA||t)}"> → <input type="date" id="pvB" value="${esc(UI.pvB||addDays(t,2))}"> <button class="btn sm" data-act="pv-check" data-id="${id}">Έλεγχος</button> <span id="pvRes">${UI.pvRes&&UI.pvRes.id===id?UI.pvRes.html:''}</span></div>
+  </div>`;
+}
+ACT['pv-mon']=el=>{ const p=Object.values(D.products).find(x=>location.hash==='#product-'+x.id); if(!p) return; const v=+el.dataset.v; const cur=UI.pvMonth&&UI.pvMonth.id===p.id?UI.pvMonth.m:today().slice(0,7);
+  if(!v){ UI.pvMonth={id:p.id, m:today().slice(0,7)}; } else { let [y,m]=cur.split('-').map(Number); m+=v; if(m<1){m=12;y--;} if(m>12){m=1;y++;} UI.pvMonth={id:p.id, m:`${y}-${String(m).padStart(2,'0')}`}; } render(); };
+ACT['pv-day']=el=>{ const p=Object.values(D.products).find(x=>location.hash==='#product-'+x.id); if(!p) return; UI.pvDay=UI.pvDay&&UI.pvDay.d===el.dataset.d&&UI.pvDay.id===p.id?null:{id:p.id, d:el.dataset.d}; render(); };
+ACT['pv-check']=el=>{ const id=el.dataset.id, a=$('#pvA').value, b=$('#pvB').value; if(!a||!b||b<a) return toast('Διάλεξε σωστές ημερομηνίες.', true); UI.pvA=a; UI.pvB=b;
+  const fr=freeUnits(id,a,b).free; const st=stockOf(id); const bs=prodBookings(id,a,b).filter(x=>x.hold);
+  UI.pvRes={id, html:`<span class="avb ${avCls(fr)}" style="font-size:14px">${fr}</span> <b>διαθέσιμα</b> από ${st} για ${fmtD(a).slice(0,5)}–${fmtD(b).slice(0,5)}${bs.length?` <span class="xs muted">· δεσμευμένα σε ${bs.map(x=>x.o.number+' ('+x.q+')').join(', ')}</span>`:''}`}; render(); };
