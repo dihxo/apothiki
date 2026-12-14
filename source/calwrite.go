@@ -98,7 +98,11 @@ func repoNames(d string) []string {
 			continue
 		}
 		at, _ := s["createdAt"].(float64)
-		l = append(l, x{firstName(sv(c, "name")), at, id})
+		n := strings.TrimSpace(sv(c, "calName"))
+		if n == "" {
+			n = firstName(sv(c, "name"))
+		}
+		l = append(l, x{n, at, id})
 	}
 	mu.RUnlock()
 	sort.Slice(l, func(i, j int) bool {
@@ -139,7 +143,12 @@ func repoFlush() {
 	for i := 0; i < len(dates); i += 6 {
 		days := []map[string]any{}
 		for _, d := range dates[i:min(i+6, len(dates))] {
-			days = append(days, map[string]any{"date": d, "names": repoNames(d)})
+			names := repoNames(d)
+			step := 60 // πάνω από 5 ρεπό την ημέρα: ανά μισή ώρα
+			if len(names) > 5 {
+				step = 30
+			}
+			days = append(days, map[string]any{"date": d, "names": names, "step": step})
 		}
 		b, _ := json.Marshal(map[string]any{"action": "repo", "start": repoStartHour, "days": days})
 		bodies = append(bodies, b)

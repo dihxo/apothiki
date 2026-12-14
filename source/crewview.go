@@ -241,7 +241,7 @@ func offWho(title string, crew map[string]Doc) string {
 		if any1(parts[0]) {
 			sc += 2
 		}
-		for _, f := range append(parts[1:], normToks(nick)...) {
+		for _, f := range append(append(parts[1:], normToks(nick)...), normToks(sv(c, "calName"))...) {
 			if any1(f) {
 				sc++
 				break

@@ -23,7 +23,7 @@ function tokMatch(a,b){ if(a===b) return true; if(Math.abs(a.length-b.length)>2)
 const NICKS={'θοδωρησ':'θεοδωροσ','θοδωροσ':'θεοδωροσ','θοδωρη':'θεοδωροσ','γιωργοσ':'γεωργιοσ','γιωργη':'γεωργιοσ','γιωργησ':'γεωργιοσ','κωστασ':'κωνσταντινοσ','κωστα':'κωνσταντινοσ','κωστησ':'κωνσταντινοσ','ντινοσ':'κωνσταντινοσ','θυμιοσ':'ευθυμιοσ','θυμιο':'ευθυμιοσ','μακησ':'ευθυμιοσ','μακη':'ευθυμιοσ','μπαμπησ':'χαραλαμποσ','μπαμπη':'χαραλαμποσ','χαρησ':'χαραλαμποσ','χαρη':'χαραλαμποσ','τακησ':'παναγιωτησ','τακη':'παναγιωτησ','πανοσ':'παναγιωτησ','πανο':'παναγιωτησ','μητσοσ':'δημητριοσ','μητσο':'δημητριοσ','ακησ':'κλεανθησ','αλεκα':'αλεξανδρα','αλεξ':'αλεξανδρα','λενα':'ελενη','ρενα':'ειρηνη','αγγελη':'αγγελοσ'};
 function offWho(e){ // → cid ή null (αν δεν βρεθεί ή είναι αμφίσημο)
   const tt0=normTok(e.title+' '+(e.desc||'')); const tt=[...tt0, ...tt0.map(t=>NICKS[t]).filter(Boolean)]; if(!tt.length) return null; let best=null, bs=0, tie=false;
-  for(const c of Object.values(D.crew).filter(c=>!c.inactive)){ const raw=(c.name||''); const nick=(raw.match(/\((.*?)\)/)||[])[1]||''; const parts=normTok(raw.replace(/\(.*?\)/g,'')); const sur=parts[0], firsts=[...parts.slice(1), ...normTok(nick)];
+  for(const c of Object.values(D.crew).filter(c=>!c.inactive)){ const raw=(c.name||''); const nick=(raw.match(/\((.*?)\)/)||[])[1]||''; const parts=normTok(raw.replace(/\(.*?\)/g,'')); const sur=parts[0], firsts=[...parts.slice(1), ...normTok(nick), ...normTok(c.calName||'')];
     let sc=0; if(sur&&tt.some(t=>tokMatch(t,sur))) sc+=2; if(firsts.some(f=>tt.some(t=>tokMatch(t,f)))) sc+=1;
     if(sc>bs){ bs=sc; best=c.id; tie=false; } else if(sc&&sc===bs) tie=true; }
   return bs&&!tie?best:null; }
