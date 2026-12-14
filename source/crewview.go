@@ -90,7 +90,7 @@ func hCrewView(w http.ResponseWriter, r *http.Request) {
 	}
 	calOff := map[string]bool{}
 	for _, e := range evs {
-		if e.Kind != "off" {
+		if e.Kind != "off" || strings.Contains(e.Desc, "#apothiki-repo") { // τα δικά μας γεγονότα είναι αντίγραφο του προγράμματος
 			continue
 		}
 		cid := offWho(e.Title+" "+e.Desc, db.Colls["crew"])

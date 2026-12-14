@@ -134,14 +134,23 @@ func repoFlush() {
 	if len(urls) == 0 || len(dates) == 0 {
 		return
 	}
-	// μία κλήση για όλες τις ημέρες
-	days := make([]map[string]any, 0, len(dates))
-	for _, d := range dates {
-		days = append(days, map[string]any{"date": d, "names": repoNames(d)})
+	// ανά 6 ημέρες σε κάθε κλήση (το Google αργεί όταν φτιάχνει πολλά γεγονότα μαζί)
+	var bodies [][]byte
+	for i := 0; i < len(dates); i += 6 {
+		days := []map[string]any{}
+		for _, d := range dates[i:min(i+6, len(dates))] {
+			days = append(days, map[string]any{"date": d, "names": repoNames(d)})
+		}
+		b, _ := json.Marshal(map[string]any{"action": "repo", "start": repoStartHour, "days": days})
+		bodies = append(bodies, b)
 	}
-	body, _ := json.Marshal(map[string]any{"action": "repo", "start": repoStartHour, "days": days})
 	for _, u := range urls {
-		err := repoPost(u, body)
+		var err error
+		for _, body := range bodies {
+			if err = repoPost(u, body); err != nil {
+				break
+			}
+		}
 		repoMu.Lock()
 		if err != nil {
 			repoStatus[u] = err.Error()
