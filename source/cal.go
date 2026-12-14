@@ -129,6 +129,71 @@ func calRefresh() {
 	calEvents = all
 	calAt = now()
 	calMu.Unlock()
+	okAll := len(feeds) > 0
+	for _, f := range feeds {
+		if f.Error != "" {
+			okAll = false
+		}
+	}
+	if okAll && len(all) > 0 {
+		calCleanup(all)
+	}
+}
+
+// calCleanup: όταν μια δουλειά σβηστεί από το ημερολόγιο, φεύγει και από το πρόγραμμα του συνεργείου
+func calCleanup(all []calEvent) {
+	ids := map[string]bool{}
+	for _, e := range all {
+		ids[e.ID] = true
+	}
+	t := time.Now().In(athens)
+	from, to := t.AddDate(0, 0, -55).Format("2006-01-02"), t.AddDate(0, 0, 235).Format("2006-01-02")
+	mu.Lock()
+	n := 0
+	for id, s := range db.Colls["sched"] {
+		d := sv(s, "date")
+		if d < from || d > to {
+			continue
+		}
+		items, _ := s["items"].([]any)
+		var keep []any
+		for _, it := range items {
+			m, _ := it.(map[string]any)
+			if m != nil && sv(m, "t") == "job" && sv(m, "ev") != "" && !ids[sv(m, "ev")] {
+				n++
+				continue
+			}
+			keep = append(keep, it)
+		}
+		if len(keep) == len(items) {
+			continue
+		}
+		if len(keep) == 0 && strings.TrimSpace(sv(s, "note")) == "" {
+			delete(db.Colls["sched"], id)
+			continue
+		}
+		s2 := Doc{}
+		for k, v := range s {
+			s2[k] = v
+		}
+		if keep == nil {
+			keep = []any{}
+		}
+		s2["items"] = keep
+		s2["updatedAt"] = now()
+		s2["updatedBy"] = "Ημερολόγιο Google"
+		db.Colls["sched"][id] = s2
+	}
+	if n == 0 {
+		mu.Unlock()
+		return
+	}
+	db.Version++
+	addLogLocked("Ημερολόγιο Google", fmt.Sprintf("Αφαιρέθηκαν %d αναθέσεις σε δουλειές που σβήστηκαν από το ημερολόγιο", n))
+	saveDBLocked()
+	v := db.Version
+	mu.Unlock()
+	broadcast(v)
 }
 
 func calFetch(f calFeed) ([]calEvent, error) {
