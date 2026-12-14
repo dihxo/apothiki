@@ -350,7 +350,8 @@ func hCalConfigGet(w http.ResponseWriter, r *http.Request, u Doc) {
 	defer calMu.RUnlock()
 	out := []map[string]any{}
 	for _, f := range calCfg.Feeds {
-		out = append(out, map[string]any{"url": calMask(f.URL), "kind": f.Kind, "name": f.Name, "error": f.Error, "count": f.Count, "at": f.At, "gas": isGAS(f.URL), "okColors": f.OkC, "optColors": f.OptC, "offColors": offColors(f), "seen": f.Seen})
+		we, wa := repoStatusFor(f.URL)
+		out = append(out, map[string]any{"url": calMask(f.URL), "kind": f.Kind, "name": f.Name, "error": f.Error, "count": f.Count, "at": f.At, "gas": isGAS(f.URL), "okColors": f.OkC, "optColors": f.OptC, "offColors": offColors(f), "seen": f.Seen, "writeError": we, "writeAt": wa})
 	}
 	writeJSON(w, 200, map[string]any{"feeds": out, "at": calAt})
 }
@@ -404,10 +405,12 @@ func hCalConfigSave(w http.ResponseWriter, r *http.Request, u Doc) {
 	case calKick <- struct{}{}:
 	default:
 	}
+	go repoSyncFuture()
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 func hCalRefresh(w http.ResponseWriter, r *http.Request, u Doc) {
+	repoSyncFuture()
 	calRefresh()
 	hCalConfigGet(w, r, u)
 }

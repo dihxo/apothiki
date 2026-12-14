@@ -823,6 +823,15 @@ func hBatch(w http.ResponseWriter, r *http.Request, u Doc) {
 	v := db.Version
 	mu.Unlock()
 	broadcast(v)
+	var repoDays []string
+	for _, op := range in.Ops {
+		if op.Coll == "sched" {
+			repoDays = append(repoDays, schedDate(op.ID))
+		}
+	}
+	if len(repoDays) > 0 {
+		repoQueue(repoDays...)
+	}
 	writeJSON(w, 200, map[string]any{"version": v})
 }
 
