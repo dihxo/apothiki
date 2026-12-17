@@ -58,6 +58,21 @@ function brFitText(x, text, maxW, font, size, maxLines, minSize){
   if(l.length>maxLines){ let t=out[maxLines-1]; while(t && x.measureText(t+'…').width>maxW) t=t.slice(0,-1); out[maxLines-1]=t+'…'; }
   return {size:minSize, lines:out};
 }
+let brLogoImg=null;
+async function brLoadLogo(){
+  if(brLogoImg!==null) return brLogoImg;
+  try{ if(!LOGO && typeof loadLogo==='function') await loadLogo(); }catch(e){}
+  if(!LOGO){ brLogoImg=false; return false; }
+  brLogoImg=await new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(false); im.src=LOGO; });
+  return brLogoImg;
+}
+/* Λογότυπο σε μαύρο (ό,τι δεν είναι διάφανο/λευκό τυπώνεται) */
+function brLogoCanvas(im, h){
+  const w=Math.round(im.width*h/im.height), c=document.createElement('canvas'); c.width=w; c.height=h;
+  const x=c.getContext('2d'); x.drawImage(im, 0, 0, w, h); const d=x.getImageData(0,0,w,h), p=d.data;
+  for(let i=0;i<p.length;i+=4){ const a=p[i+3]/255, lum=(p[i]*0.299+p[i+1]*0.587+p[i+2]*0.114)*a+255*(1-a); const on=a>0.35&&lum<235; p[i]=p[i+1]=p[i+2]=on?0:255; p[i+3]=255; }
+  x.putImageData(d,0,0); return c;
+}
 function brDrawLabel(it, H, Lmm){
   const W=Math.round(Lmm*BR.dpmm), c=document.createElement('canvas'); c.width=W; c.height=H;
   const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,W,H); x.fillStyle='#000'; x.textBaseline='top';
@@ -66,15 +81,19 @@ function brDrawLabel(it, H, Lmm){
   const m=qrMatrix(it.code||''); let qx=0;
   if(m){ const n=m.length, q=H-2*pad, s=Math.floor(q/n), sz=s*n, oy=Math.round((H-sz)/2);
     for(let r=0;r<n;r++) for(let k=0;k<n;k++) if(m[r][k]) x.fillRect(pad+k*s, oy+r*s, s, s); qx=pad+sz; }
-  const tx=qx+Math.round(H*0.07), tw=W-tx-pad, F='600 %spx Helvetica, Arial, sans-serif', FB='bold %spx Helvetica, Arial, sans-serif';
-  const sub=it.sub||'', codeSz=Math.round(H*0.15), subSz=sub?Math.round(H*0.095):0;
-  const nameH=H-2*pad-codeSz-(sub?subSz+8:0)-14;
-  const nm=brFitText(x, it.name||'', tw, FB, Math.round(H*0.14), Math.max(1, Math.floor(nameH/(H*0.14*1.12))||1), Math.round(H*0.075));
-  x.font=FB.replace('%s', nm.size); let y=pad; nm.lines.forEach(l=>{ x.fillText(l, tx, y); y+=Math.round(nm.size*1.12); });
-  // κωδικός & S/N κάτω
-  let cs=codeSz; x.font=FB.replace('%s', cs); while(cs>20 && x.measureText(it.code||'').width>tw){ cs-=2; x.font=FB.replace('%s', cs); }
-  const yCode=H-pad-(sub?subSz+8:0)-cs; x.fillText(it.code||'', tx, yCode);
-  if(sub){ let ss=subSz; x.font=F.replace('%s', ss); while(ss>16 && x.measureText(sub).width>tw){ ss-=1; x.font=F.replace('%s', ss); } x.fillText(sub, tx, H-pad-ss); }
+  const tx=qx+Math.round(H*0.07), tw=W-tx-pad, F='%spx Helvetica, Arial, sans-serif', FB='bold %spx Helvetica, Arial, sans-serif';
+  // λογότυπο πάνω δεξιά
+  let top=pad;
+  if(brLogoImg){ const lh=Math.round(H*0.2), lc=brLogoCanvas(brLogoImg, lh); x.drawImage(lc, W-pad-lc.width, pad); top=pad+lh+Math.round(H*0.06); }
+  const sub=it.sub||'', codeSz=Math.round(H*0.13), subSz=sub?Math.round(H*0.09):0, bot=Math.round(pad*0.5);
+  const codeTop=H-bot-(sub?subSz+6:0)-codeSz;
+  const nameH=codeTop-top-Math.round(H*0.04), nsz=Math.round(H*0.12);
+  const nm=brFitText(x, it.name||'', tw, FB, nsz, Math.max(1, Math.floor(nameH/(nsz*1.12))), Math.round(H*0.075));
+  x.font=FB.replace('%s', nm.size); let y=top; nm.lines.forEach(l=>{ x.fillText(l, tx, y); y+=Math.round(nm.size*1.12); });
+  // κωδικός (όχι έντονα) & S/N κάτω
+  let cs=codeSz; x.font=F.replace('%s', cs); while(cs>20 && x.measureText(it.code||'').width>tw){ cs-=2; x.font=F.replace('%s', cs); }
+  x.fillText(it.code||'', tx, H-bot-(sub?subSz+6:0)-cs);
+  if(sub){ let ss=subSz; x.font=F.replace('%s', ss); while(ss>16 && x.measureText(sub).width>tw){ ss-=1; x.font=F.replace('%s', ss); } x.fillText(sub, tx, H-bot-ss); }
   return c;
 }
 function brRaster(canvas, left){
@@ -129,6 +148,7 @@ async function brotherPrint(items){
     if(err) return toast('Brother: '+err, true);
     const w=st&&st[10]?st[10]:36;
     if(!BR.tapes[w]) return toast(`Brother: ταινία ${w}mm δεν υποστηρίζεται.`, true);
+    await brLoadLogo();
     toast(`Τυπώνει ${items.length} ετικέτ${items.length===1?'α':'ες'}${cp>1?` (×${cp})`:''}…`);
     await brSend(d, brJob(items, w));
     toast(`✓ Στάλθηκ${items.length===1?'ε 1 ετικέτα':'αν '+items.length+' ετικέτες'} στον Brother`);
