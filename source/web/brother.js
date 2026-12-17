@@ -183,6 +183,6 @@ async function brotherPrint(items){
     console.error(e); brLog('σφάλμα: '+(e&&e.message||e)); const dd=brDev; await brClose(); if(dd){ try{ await dd.open(); await dd.reset(); await dd.close(); }catch(_){} }
     const msg=String(e&&e.message||e);
     toast(/timeout|stall/.test(msg)?'Ο Brother δεν απαντά. Βγάλε ό,τι έχει μείνει μέσα (κουμπί ✂), κλείσε κι άνοιξέ τον από το ⏻ και ξαναπάτα 🏷.':'Brother: '+msg+' — βεβαιώσου ότι είναι αναμμένος και στο USB.', true);
-  }finally{ brBusy=false; }
+  }finally{ setTimeout(()=>{ if(!brBusy) brClose(); }, 1500); brBusy=false; }
 }
 if(navigator.usb) navigator.usb.addEventListener('disconnect', e=>{ if(brDev && e.device===brDev) brDev=null; });
