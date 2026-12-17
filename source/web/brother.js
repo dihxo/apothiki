@@ -95,7 +95,7 @@ function brDrawLabel(it, H, Lmm){
   const tx=qx+Math.round(H*0.07), tw=W-tx-pad, F='%spx Helvetica, Arial, sans-serif', FB='bold %spx Helvetica, Arial, sans-serif';
   // λογότυπο πάνω δεξιά
   let top=pad;
-  if(brLogoImg){ const lh=Math.round(H*0.2), lc=brLogoCanvas(brLogoImg, lh); x.drawImage(lc, W-pad-lc.width, pad); top=pad+lh+Math.round(H*0.06); }
+  if(brLogoImg){ const lh=Math.round(H*0.2), lc=brLogoCanvas(brLogoImg, lh); x.drawImage(lc, tx+Math.round((tw-lc.width)/2), pad); top=pad+lh+Math.round(H*0.06); }
   const sub=it.sub||'', codeSz=Math.round(H*0.13), subSz=sub?Math.round(H*0.09):0, bot=Math.round(pad*0.5);
   const codeTop=H-bot-(sub?subSz+6:0)-codeSz;
   const nameH=codeTop-top-Math.round(H*0.04), nsz=Math.round(H*0.12);
@@ -126,13 +126,13 @@ function brJob(items, tapeMm){
   const head=new Uint8Array([...new Array(200).fill(0), 0x1B,0x40, 0x1B,0x69,0x61,0x01]);
   const pages=items.map((it, idx)=>{
     const ras=brRaster(brDrawLabel(it, area, content), left), lines=ras.length/(3+BR.lineBytes);
-    const pre=new Uint8Array([0x1B,0x69,0x7A, 0x84, 0x00, tapeMm, 0x00, lines&255, (lines>>8)&255, (lines>>16)&255, (lines>>24)&255, idx?1:0, 0x00,
+    const pre=new Uint8Array([0x1B,0x69,0x7A, 0x84, 0x00, tapeMm, 0x00, lines&255, (lines>>8)&255, (lines>>16)&255, (lines>>24)&255, 0x00, 0x00,
       0x1B,0x69,0x4D, 0x40,            // auto-cut
       0x1B,0x69,0x41, 0x01,            // κόψιμο σε κάθε ετικέτα
       0x1B,0x69,0x4B, 0x08,            // χωρίς chain: η τελευταία βγαίνει κομμένη
       0x1B,0x69,0x64, md&255, md>>8,   // περιθώριο
       0x4D,0x00]);                     // χωρίς συμπίεση
-    const out=new Uint8Array(pre.length+ras.length+1); out.set(pre,0); out.set(ras,pre.length); out[out.length-1]=idx===items.length-1?0x1A:0x0C;
+    const out=new Uint8Array(pre.length+ras.length+1); out.set(pre,0); out.set(ras,pre.length); out[out.length-1]=0x1A; // κάθε ετικέτα = ξεχωριστή εκτύπωση (τυπώνει, τροφοδοτεί, κόβει)
     return out;
   });
   return {head, pages};
@@ -165,10 +165,10 @@ async function brotherPrint(items){
     await brLoadLogo();
     toast(`Τυπώνει ${items.length} ετικέτ${items.length===1?'α':'ες'}${cp>1?` (×${cp})`:''}…`);
     const job=brJob(items, w); d._q.length=0;
-    await brSend(d, job.head);
     for(let i=0;i<job.pages.length;i++){
+      await brSend(d, job.head);
       await brSend(d, job.pages[i]);
-      let printing=false; const r=await brWait(d, b=>{ if(b[0]!==0x80) return false; if(b[18]===0x06){ if(b[19]===0x01) printing=true; else if(printing) return true; return false; } return b[18]===0x01||b[18]===0x02; }, 30000);
+      let printing=false; const r=await brWait(d, b=>{ if(b[0]!==0x80) return false; if(b[18]===0x06){ if(b[19]===0x01) printing=true; else if(printing) return true; return false; } return b[18]===0x01||b[18]===0x02; }, 20000);
       if(r && r[18]===0x02) return toast('Brother: '+(brStatusError(r)||'σφάλμα')+` (τυπώθηκαν ${i} από ${items.length})`, true);
       if(!r){ console.warn('Brother: χωρίς επιβεβαίωση για την ετικέτα', i+1); }
       await new Promise(res=>setTimeout(res, 300)); d._q.length=0;
