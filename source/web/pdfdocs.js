@@ -318,3 +318,20 @@ async function pdfPowerDoc(o){
     pdfFooters(P);
   });
 }
+
+/* ---------- 🏷 ετικέτες για Brother PT-P900W, ταινία 36mm (μία ετικέτα ανά σελίδα 70×36mm) ---------- */
+async function pdfTape36(items){
+  if(!items.length) return toast('Δεν υπάρχουν ετικέτες.', true);
+  const W=70, H=36, M=4.6; // εκτυπώσιμο ύψος ταινίας 36mm ≈ 27mm: κρατάμε 4.6mm πάνω/κάτω
+  await makePDF('Ετικέτες 36mm', `Ετικέτες 36mm (${items.length}).pdf`, async P=>{
+    const logo=await pdfLogo();
+    for(const it of items){ P.addPage(W,H);
+      const q=H-2*M; P.qr(it.code, 2.5, M, q);
+      const tx=2.5+q+2.5, tw=W-tx-2; let ty=M+2.6;
+      if(logo){ P.imageFit(logo, tx, M-0.3, 20, 4, 'left'); ty=M+7.4; }
+      const nl=P.wrap(pdfSafe(it.name||''), tw, 8.4, true).slice(0, it.sub?2:3); nl.forEach(t=>{ P.text(tx, ty, t, {size:8.4, bold:true}); ty+=3.5; });
+      P.text(tx, H-M-(it.sub?3.6:0.6), it.code, {size:10.5, bold:true, maxW:tw});
+      if(it.sub) P.text(tx, H-M-0.4, pdfSafe(it.sub), {size:6.4, color:'#444', maxW:tw});
+    }
+  });
+}
