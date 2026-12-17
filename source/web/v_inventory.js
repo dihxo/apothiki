@@ -40,8 +40,18 @@ VIEWS.products = () => {
 ACT['mprod-more']=()=>{ UI.mProdN=(UI.mProdN||60)+60; render(); };
 ACT['p-sel']=el=>{ el.checked?UI.prodSel.add(el.dataset.id):UI.prodSel.delete(el.dataset.id); render(); };
 ACT['p-sel-all']=el=>{ $$('[data-act=p-sel]').forEach(b=>el.checked?UI.prodSel.add(b.dataset.id):UI.prodSel.delete(b.dataset.id)); render(); };
+/* Brother PT-P900W: στα νέα macOS δεν υπάρχει driver, τυπώνει μόνο το P-touch Editor.
+   Βγάζουμε CSV (code,name,sub) που ανοίγει το πρότυπο «Ετικέτες ΔΙΗΧΟ» (Database → Open). */
+function ptouchCSV(items){
+  if(!items.length) return toast('Δεν υπάρχουν ετικέτες.', true);
+  const q=v=>{ v=String(v??'').replace(/[\r\n]+/g,' '); return /[",]/.test(v)?`"${v.replace(/"/g,'""')}"`:v; };
+  const rows=items.map(it=>[it.code,it.name,it.sub]);
+  if(rows.length===1) rows.push(rows[0]); // το P-touch θέλει τουλάχιστον 2 γραμμές
+  download('etiketes-ptouch.csv', ['code,name,sub', ...rows.map(r=>r.map(q).join(','))].join('\r\n')+'\r\n', 'text/csv;charset=utf-8');
+  toast(items.length===1?'Κατέβηκε η ετικέτα. Στο P-touch: Database → Open → etiketes-ptouch.csv → Print.':`Κατέβηκαν ${items.length} ετικέτες. Στο P-touch: Database → Open → etiketes-ptouch.csv → Print → «All Records».`);
+}
 function labelItems(ids){ const items=[]; for(const id of ids){ const p=D.products[id]; if(!p) continue; if(p.tracking==='serial'){ const us=unitsOf(id); if(us.length){ us.forEach(u=>items.push({code:u.code,name:p.name,sub:u.serial?'S/N '+u.serial:''})); continue; } } items.push({code:p.sku,name:p.name,sub:''}); } return items; }
-ACT['p-tape']=()=>{ const ids=UI.prodSel.size?[...UI.prodSel]:prodFilteredList().filter(p=>p.kind!=='bundle').map(p=>p.id); const items=labelItems(ids); if(!UI.prodSel.size&&items.length>1&&!confirm(`Δεν έχεις επιλέξει προϊόντα. Να βγουν ετικέτες για όλα όσα φαίνονται (${items.length} ετικέτες);`)) return; pdfTape36(items); };
+ACT['p-tape']=()=>{ const ids=UI.prodSel.size?[...UI.prodSel]:prodFilteredList().filter(p=>p.kind!=='bundle').map(p=>p.id); const items=labelItems(ids); if(!UI.prodSel.size&&items.length>1&&!confirm(`Δεν έχεις επιλέξει προϊόντα. Να βγουν ετικέτες για όλα όσα φαίνονται (${items.length} ετικέτες);`)) return; ptouchCSV(items); };
 ACT['p-labels']=()=>{ const items=[]; for(const id of UI.prodSel){ const p=D.products[id]; if(!p) continue; if(p.tracking==='serial'){ const us=unitsOf(id); if(us.length){ us.forEach(u=>items.push({code:u.code,name:p.name,sub:u.serial?'S/N '+u.serial:catPath(p.cat)})); continue; } } items.push({code:p.sku,name:p.name,sub:catPath(p.cat)}); } printLabels(items); };
 function prodFilteredList(){ const tab=UI.prodTab; let list=Object.values(D.products);
   list = tab==='archived' ? list.filter(p=>p.archived) : list.filter(p=>!p.archived);
@@ -153,8 +163,8 @@ ACT['qr']=el=>{ const code=el.dataset.code, name=el.dataset.name||'', sub=el.dat
   <div class="dlg-f"><button class="btn" data-act="qr-png" data-code="${esc(code)}">Λήψη PNG</button><button class="btn" data-act="qr-print" data-code="${esc(code)}" data-name="${esc(name)}" data-sub="${esc(sub)}">Εκτύπωση ετικέτας</button><button class="btn" data-act="qr-tape" data-code="${esc(code)}" data-name="${esc(name)}" data-sub="${esc(sub)}">🏷 Brother 36mm</button><button class="btn pri" data-act="modal-close">OK</button></div>`,'sm'); };
 ACT['qr-png']=el=>{ const u=qrPNG(el.dataset.code); if(!u) return; download('QR-'+el.dataset.code+'.png', dataURLtoBlob(u)); };
 ACT['qr-print']=el=>printLabels([{code:el.dataset.code,name:el.dataset.name,sub:el.dataset.sub}]);
-ACT['qr-tape']=el=>pdfTape36([{code:el.dataset.code,name:el.dataset.name,sub:el.dataset.sub}]);
-ACT['p-tape1']=el=>pdfTape36(labelItems([el.dataset.id]));
+ACT['qr-tape']=el=>ptouchCSV([{code:el.dataset.code,name:el.dataset.name,sub:el.dataset.sub}]);
+ACT['p-tape1']=el=>ptouchCSV(labelItems([el.dataset.id]));
 ACT['u-labels']=el=>{ const p=D.products[el.dataset.id]; printLabels(unitsOf(p.id).map(u=>({code:u.code,name:p.name,sub:u.serial?'S/N '+u.serial:''}))); };
 
 /* ---------- product modal ---------- */
