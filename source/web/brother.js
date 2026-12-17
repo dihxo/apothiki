@@ -12,16 +12,18 @@ async function brOpen(ask){
   if(brDev && brDev.opened) return brDev;
   let d=(await navigator.usb.getDevices()).find(x=>x.vendorId===BR.vid);
   if(!d){ if(!ask) return null; d=await navigator.usb.requestDevice({filters:[{vendorId:BR.vid}]}); }
-  if(!d.opened) await d.open();
+  if(!d.opened) await brTimeout(d.open(), 8000, 'open');
   if(d.configuration===null) await d.selectConfiguration(1);
   const itf=d.configuration.interfaces.find(i=>i.alternate.interfaceClass===7)||d.configuration.interfaces[0];
-  try{ await d.claimInterface(itf.interfaceNumber); }catch(e){ try{ await d.close(); }catch(_){} throw new Error('busy'); }
+  try{ await brTimeout(d.claimInterface(itf.interfaceNumber), 8000, 'claim'); }catch(e){ try{ await d.close(); }catch(_){} throw new Error('busy'); }
   const eps=itf.alternate.endpoints;
   d._out=(eps.find(e=>e.direction==='out')||{}).endpointNumber; d._in=(eps.find(e=>e.direction==='in')||{}).endpointNumber;
   d._itf=itf.interfaceNumber; brDev=d; return d;
 }
 async function brClose(){ const d=brDev; brDev=null; if(!d) return; try{ await d.releaseInterface(d._itf); }catch(e){} try{ await d.close(); }catch(e){} }
-async function brSend(d, bytes){ for(let i=0;i<bytes.length;i+=16384) await d.transferOut(d._out, bytes.subarray(i, i+16384)); }
+function brTimeout(p, ms, what){ return Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout:'+what)), ms))]); }
+async function brSend(d, bytes){ for(let i=0;i<bytes.length;i+=16384){ const r=await brTimeout(d.transferOut(d._out, bytes.subarray(i, i+16384)), 15000, 'send');
+  if(r && r.status==='stall'){ try{ await d.clearHalt('out', d._out); }catch(e){} throw new Error('stall'); } } }
 
 /* Ένας μόνιμος αναγνώστης του IN endpoint: ο εκτυπωτής στέλνει μόνος του «τυπώθηκε», «αλλαγή φάσης» κ.λπ.
    και αν δεν τα διαβάζουμε μπορεί να σταματήσει στη μέση. */
@@ -150,6 +152,7 @@ async function brotherPrint(items){
   if(brBusy) return toast('Τυπώνει ήδη…');
   brBusy=true;
   try{
+    toast('Σύνδεση με Brother…');
     let d;
     try{ d=await brOpen(true); }
     catch(e){
@@ -160,6 +163,7 @@ async function brotherPrint(items){
     brStartReader(d);
     const st=await brStatus(d), err=brStatusError(st);
     if(err) return toast('Brother: '+err, true);
+    if(!st) console.warn('Brother: χωρίς απάντηση κατάστασης — συνεχίζω');
     const w=st&&st[10]?st[10]:36;
     if(!BR.tapes[w]) return toast(`Brother: ταινία ${w}mm δεν υποστηρίζεται.`, true);
     await brLoadLogo();
@@ -175,8 +179,9 @@ async function brotherPrint(items){
     }
     toast(`✓ Στάλθηκ${items.length===1?'ε 1 ετικέτα':'αν '+items.length+' ετικέτες'} στον Brother`);
   }catch(e){
-    console.error(e); await brClose();
-    toast('Brother: '+(e&&e.message||e)+' — βεβαιώσου ότι είναι αναμμένος και στο USB.', true);
+    console.error(e); const dd=brDev; await brClose(); if(dd){ try{ await dd.open(); await dd.reset(); await dd.close(); }catch(_){} }
+    const msg=String(e&&e.message||e);
+    toast(/timeout|stall/.test(msg)?'Ο Brother δεν απαντά. Βγάλε ό,τι έχει μείνει μέσα (κουμπί ✂), κλείσε κι άνοιξέ τον από το ⏻ και ξαναπάτα 🏷.':'Brother: '+msg+' — βεβαιώσου ότι είναι αναμμένος και στο USB.', true);
   }finally{ brBusy=false; }
 }
 if(navigator.usb) navigator.usb.addEventListener('disconnect', e=>{ if(brDev && e.device===brDev) brDev=null; });
