@@ -106,8 +106,14 @@ function brJob(items, tapeMm){
   let n=0; parts.forEach(p=>n+=p.length); const all=new Uint8Array(n); n=0; parts.forEach(p=>{ all.set(p,n); n+=p.length; }); return all;
 }
 
+function brCopies(){ const n=parseInt(brPref('copies','2'),10); return n>=1&&n<=10?n:2; }
+function brCopiesSel(){ const n=brCopies(); return `<select data-brcopies title="Αντίγραφα από κάθε ετικέτα" style="width:auto;padding:4px 6px">${[1,2,3,4,5].map(i=>`<option value="${i}" ${i===n?'selected':''}>×${i}</option>`).join('')}</select>`; }
+ON_CHANGE.push(el=>{ if(el.dataset.brcopies===undefined) return false; brSetPref('copies', el.value);
+  document.querySelectorAll('select[data-brcopies]').forEach(s=>{ s.value=el.value; }); toast(`Ετικέτες: ${el.value} αντίγραφ${el.value==='1'?'ο':'α'} από κάθε μία`); return true; });
+
 async function brotherPrint(items){
   if(!items||!items.length) return toast('Δεν υπάρχουν ετικέτες.', true);
+  const cp=brCopies(); if(cp>1) items=items.flatMap(it=>Array(cp).fill(it));
   if(!brSupported()){ toast('Η απευθείας εκτύπωση θέλει Google Chrome. Κατεβαίνει λίστα για το P-touch Editor.', true); return ptouchCSV(items); }
   if(brBusy) return toast('Τυπώνει ήδη…');
   brBusy=true;
@@ -123,7 +129,7 @@ async function brotherPrint(items){
     if(err) return toast('Brother: '+err, true);
     const w=st&&st[10]?st[10]:36;
     if(!BR.tapes[w]) return toast(`Brother: ταινία ${w}mm δεν υποστηρίζεται.`, true);
-    toast(`Τυπώνει ${items.length} ετικέτ${items.length===1?'α':'ες'}…`);
+    toast(`Τυπώνει ${items.length} ετικέτ${items.length===1?'α':'ες'}${cp>1?` (×${cp})`:''}…`);
     await brSend(d, brJob(items, w));
     toast(`✓ Στάλθηκ${items.length===1?'ε 1 ετικέτα':'αν '+items.length+' ετικέτες'} στον Brother`);
   }catch(e){
