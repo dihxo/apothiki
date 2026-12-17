@@ -40,9 +40,10 @@ function brRead(d, ms){
   return Promise.race([d._pend, new Promise(res=>setTimeout(()=>res(undefined), ms))]);
 }
 async function brStatus(d){
+  for(let k=0;k<20;k++){ const old=await brRead(d, 150); if(old===undefined||old===null) break; } // πετάμε παλιά μηνύματα
   await brSend(d, new Uint8Array([...new Array(200).fill(0), 0x1B,0x40, 0x1B,0x69,0x53]));
   const end=Date.now()+3000;
-  while(Date.now()<end){ const b=await brRead(d, end-Date.now()); if(b===undefined) break; if(b && b[0]===0x80) return b; }
+  while(Date.now()<end){ const b=await brRead(d, end-Date.now()); if(b===undefined) break; if(b && b[0]===0x80 && b[18]===0x00) return b; }
   return null;
 }
 function brStatusError(b){
@@ -126,7 +127,7 @@ function brRaster(canvas, left){
 function brJob(items, tapeMm){
   const [left, area]=BR.tapes[tapeMm]||BR.tapes[36], Lmm=+brPref('len','70')||70, marginMm=2;
   const content=Math.max(20, Lmm-2*marginMm), md=Math.round(marginMm*BR.dpmm);
-  const head=new Uint8Array([...new Array(200).fill(0), 0x1B,0x40, 0x1B,0x69,0x61,0x01, 0x1B,0x69,0x21,0x01]); // ESC i ! 01: χωρίς αυτόματα μηνύματα κατάστασης
+  const head=new Uint8Array([...new Array(200).fill(0), 0x1B,0x40, 0x1B,0x69,0x61,0x01]);
   const pages=items.map((it, idx)=>{
     const ras=brRaster(brDrawLabel(it, area, content), left), lines=ras.length/(3+BR.lineBytes);
     const pre=new Uint8Array([0x1B,0x69,0x7A, 0x84, 0x00, tapeMm, 0x00, lines&255, (lines>>8)&255, (lines>>16)&255, (lines>>24)&255, 0x00, 0x00,
@@ -171,12 +172,12 @@ async function brotherPrint(items){
     toast(`Τυπώνει ${items.length} ετικέτ${items.length===1?'α':'ες'}${cp>1?` (×${cp})`:''}…`);
     const job=brJob(items, w); brLog(`εργασία: ${items.length} ετικέτες, ταινία ${w}mm`);
     for(let i=0;i<job.pages.length;i++){
+      if(i>0){ brLog('αναμονή να τελειώσει η προηγούμενη…'); await new Promise(res=>setTimeout(res, 7000));
+        const s2=await brStatus(d); brLog('κατάσταση: '+brHex(s2)); const e2=brStatusError(s2);
+        if(e2) return toast('Brother: '+e2+` (τυπώθηκαν ${i} από ${items.length})`, true); }
       await brSend(d, job.head); await brSend(d, job.pages[i]);
       brLog(`στάλθηκε ${i+1}/${items.length} (${Math.round(job.pages[i].length/1024)} KB)`);
-      if(i<job.pages.length-1){ await new Promise(res=>setTimeout(res, 4000)); const s2=await brStatus(d); brLog('κατάσταση: '+brHex(s2)); const e2=brStatusError(s2);
-        if(e2) return toast('Brother: '+e2+` (τυπώθηκαν ${i+1} από ${items.length})`, true); }
     }
-    setTimeout(async()=>{ try{ if(brDev===d){ const s3=await brStatus(d); brLog('τέλος, κατάσταση: '+brHex(s3)); } }catch(e){ brLog('τέλος: '+e.message); } }, 4000);
     toast(`✓ Στάλθηκ${items.length===1?'ε 1 ετικέτα':'αν '+items.length+' ετικέτες'} στον Brother`);
   }catch(e){
     console.error(e); brLog('σφάλμα: '+(e&&e.message||e)); const dd=brDev; await brClose(); if(dd){ try{ await dd.open(); await dd.reset(); await dd.close(); }catch(_){} }
