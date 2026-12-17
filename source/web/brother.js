@@ -25,24 +25,25 @@ function brTimeout(p, ms, what){ return Promise.race([p, new Promise((_,rej)=>se
 async function brSend(d, bytes){ for(let i=0;i<bytes.length;i+=16384){ const r=await brTimeout(d.transferOut(d._out, bytes.subarray(i, i+16384)), 15000, 'send');
   if(r && r.status==='stall'){ try{ await d.clearHalt('out', d._out); }catch(e){} throw new Error('stall'); } } }
 
-/* Ένας μόνιμος αναγνώστης του IN endpoint: ο εκτυπωτής στέλνει μόνος του «τυπώθηκε», «αλλαγή φάσης» κ.λπ.
-   και αν δεν τα διαβάζουμε μπορεί να σταματήσει στη μέση. */
-function brStartReader(d){
-  if(d._reading) return; d._reading=true; d._q=[];
-  (async()=>{ while(d.opened && brDev===d){ try{ const r=await d.transferIn(d._in, 64);
-      if(r && r.data && r.data.byteLength>=32){ const u=new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength); for(let i=0;i+32<=u.length;i+=32) d._q.push(u.slice(i,i+32)); }
-      else await new Promise(res=>setTimeout(res, 50));
-    }catch(e){ if(!d.opened || brDev!==d) break; await new Promise(res=>setTimeout(res, 200)); } } d._reading=false; })();
+/* Διαγνωστικό κουτάκι κάτω δεξιά κατά την εκτύπωση */
+let brLogT=null;
+function brLog(msg){
+  let el=document.getElementById('brlog');
+  if(!el){ el=document.createElement('div'); el.id='brlog'; el.style.cssText='position:fixed;right:10px;bottom:10px;z-index:99999;background:#111;color:#9f9;font:11px/1.35 monospace;padding:8px 10px;border-radius:8px;max-width:360px;max-height:45vh;overflow:auto;white-space:pre-wrap;opacity:.92'; document.body.appendChild(el); }
+  const t=new Date(); el.textContent+=`${String(t.getMinutes()).padStart(2,'0')}:${String(t.getSeconds()).padStart(2,'0')} ${msg}\n`; el.scrollTop=1e9;
+  clearTimeout(brLogT); brLogT=setTimeout(()=>el.remove(), 120000);
 }
-async function brWait(d, pred, ms){
-  const end=Date.now()+ms;
-  while(Date.now()<end){ const i=d._q.findIndex(pred); if(i>=0) return d._q.splice(0,i+1).pop(); await new Promise(res=>setTimeout(res, 60)); }
-  return null;
+function brHex(b){ return b?Array.from(b.slice(8,12)).map(x=>x.toString(16).padStart(2,'0')).join(' ')+' | t='+b[18]+' ph='+b[19]:'—'; }
+/* Μία ανάγνωση τη φορά από το IN endpoint (κρατάμε την εκκρεμή για την επόμενη φορά) */
+function brRead(d, ms){
+  if(!d._pend) d._pend=d.transferIn(d._in, 64).then(r=>{ d._pend=null; return r&&r.data&&r.data.byteLength>=32?new Uint8Array(r.data.buffer, r.data.byteOffset, 32).slice():null; }, e=>{ d._pend=null; return null; });
+  return Promise.race([d._pend, new Promise(res=>setTimeout(()=>res(undefined), ms))]);
 }
 async function brStatus(d){
-  d._q.length=0;
   await brSend(d, new Uint8Array([...new Array(200).fill(0), 0x1B,0x40, 0x1B,0x69,0x53]));
-  return await brWait(d, b=>b[0]===0x80 && b[18]===0x00, 3000);
+  const end=Date.now()+3000;
+  while(Date.now()<end){ const b=await brRead(d, end-Date.now()); if(b===undefined) break; if(b && b[0]===0x80) return b; }
+  return null;
 }
 function brStatusError(b){
   if(!b) return null;
@@ -125,7 +126,7 @@ function brRaster(canvas, left){
 function brJob(items, tapeMm){
   const [left, area]=BR.tapes[tapeMm]||BR.tapes[36], Lmm=+brPref('len','70')||70, marginMm=2;
   const content=Math.max(20, Lmm-2*marginMm), md=Math.round(marginMm*BR.dpmm);
-  const head=new Uint8Array([...new Array(200).fill(0), 0x1B,0x40, 0x1B,0x69,0x61,0x01]);
+  const head=new Uint8Array([...new Array(200).fill(0), 0x1B,0x40, 0x1B,0x69,0x61,0x01, 0x1B,0x69,0x21,0x01]); // ESC i ! 01: χωρίς αυτόματα μηνύματα κατάστασης
   const pages=items.map((it, idx)=>{
     const ras=brRaster(brDrawLabel(it, area, content), left), lines=ras.length/(3+BR.lineBytes);
     const pre=new Uint8Array([0x1B,0x69,0x7A, 0x84, 0x00, tapeMm, 0x00, lines&255, (lines>>8)&255, (lines>>16)&255, (lines>>24)&255, 0x00, 0x00,
@@ -160,26 +161,25 @@ async function brotherPrint(items){
       if(e && e.message==='busy') return toast('Ο Brother είναι πιασμένος από άλλη εφαρμογή (π.χ. P-touch Editor). Κλείσ’ την και ξαναπάτα.', true);
       throw e;
     }
-    brStartReader(d);
-    const st=await brStatus(d), err=brStatusError(st);
+    brLog('συνδέθηκε');
+    const st=await brStatus(d), err=brStatusError(st); brLog('κατάσταση: '+brHex(st));
     if(err) return toast('Brother: '+err, true);
     if(!st) console.warn('Brother: χωρίς απάντηση κατάστασης — συνεχίζω');
     const w=st&&st[10]?st[10]:36;
     if(!BR.tapes[w]) return toast(`Brother: ταινία ${w}mm δεν υποστηρίζεται.`, true);
     await brLoadLogo();
     toast(`Τυπώνει ${items.length} ετικέτ${items.length===1?'α':'ες'}${cp>1?` (×${cp})`:''}…`);
-    const job=brJob(items, w); d._q.length=0;
+    const job=brJob(items, w); brLog(`εργασία: ${items.length} ετικέτες, ταινία ${w}mm`);
     for(let i=0;i<job.pages.length;i++){
-      await brSend(d, job.head);
-      await brSend(d, job.pages[i]);
-      let printing=false; const r=await brWait(d, b=>{ if(b[0]!==0x80) return false; if(b[18]===0x06){ if(b[19]===0x01) printing=true; else if(printing) return true; return false; } return b[18]===0x01||b[18]===0x02; }, 20000);
-      if(r && r[18]===0x02) return toast('Brother: '+(brStatusError(r)||'σφάλμα')+` (τυπώθηκαν ${i} από ${items.length})`, true);
-      if(!r){ console.warn('Brother: χωρίς επιβεβαίωση για την ετικέτα', i+1); }
-      await new Promise(res=>setTimeout(res, 300)); d._q.length=0;
+      await brSend(d, job.head); await brSend(d, job.pages[i]);
+      brLog(`στάλθηκε ${i+1}/${items.length} (${Math.round(job.pages[i].length/1024)} KB)`);
+      if(i<job.pages.length-1){ await new Promise(res=>setTimeout(res, 4000)); const s2=await brStatus(d); brLog('κατάσταση: '+brHex(s2)); const e2=brStatusError(s2);
+        if(e2) return toast('Brother: '+e2+` (τυπώθηκαν ${i+1} από ${items.length})`, true); }
     }
+    setTimeout(async()=>{ try{ if(brDev===d){ const s3=await brStatus(d); brLog('τέλος, κατάσταση: '+brHex(s3)); } }catch(e){ brLog('τέλος: '+e.message); } }, 4000);
     toast(`✓ Στάλθηκ${items.length===1?'ε 1 ετικέτα':'αν '+items.length+' ετικέτες'} στον Brother`);
   }catch(e){
-    console.error(e); const dd=brDev; await brClose(); if(dd){ try{ await dd.open(); await dd.reset(); await dd.close(); }catch(_){} }
+    console.error(e); brLog('σφάλμα: '+(e&&e.message||e)); const dd=brDev; await brClose(); if(dd){ try{ await dd.open(); await dd.reset(); await dd.close(); }catch(_){} }
     const msg=String(e&&e.message||e);
     toast(/timeout|stall/.test(msg)?'Ο Brother δεν απαντά. Βγάλε ό,τι έχει μείνει μέσα (κουμπί ✂), κλείσε κι άνοιξέ τον από το ⏻ και ξαναπάτα 🏷.':'Brother: '+msg+' — βεβαιώσου ότι είναι αναμμένος και στο USB.', true);
   }finally{ brBusy=false; }
